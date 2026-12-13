@@ -162,6 +162,35 @@ let test_map_discrete () =
     ~expected_interval_list
     ()
 
+let test_map2_discrete () =
+  let create_event () =
+    let refined_event = Bttfrp.Discrete.create () in
+    let maped_event = Bttfrp.Discrete.map ~f:(fun x -> x * x) refined_event in
+    let observed_event =
+      Bttfrp.Discrete.map2 ~f:( + ) refined_event maped_event
+    in
+    (refined_event, observed_event)
+  in
+  let event_name = "map2 discrete" in
+  let time_occ_list = [ (0, 0); (2, 2); (4, 4) ] in
+  let tested_time_list = [ 0; 2; 4 ] in
+  let expected_list = [ 0; 6; 20 ] in
+  let expected_interval_list =
+    [
+      [ (0, true); (1, false) ];
+      [ (0, true); (1, false); (2, true); (3, false) ];
+      [ (0, true); (1, false); (2, true); (3, false); (4, true); (5, false) ];
+    ]
+  in
+  check_both_test_case
+    ~create_event
+    ~event_name
+    ~time_occ_list
+    ~tested_time_list
+    ~expected_list
+    ~expected_interval_list
+    ()
+
 let test_map_continuous () =
   let create_event () =
     let refined_event = Bttfrp.Continuous.create () in
@@ -341,13 +370,36 @@ let test_fix_continuous () =
     ~expected_interval_list
     ()
 
+let test_constant_continuous () =
+  let event = Bttfrp.Continuous.constant 42 in
+  let observed time =
+    Bttfrp.observe ~produce:false event (Bttfrp.Time.of_int time)
+  in
+  [
+    Test.test_observed_list
+      ~case_name:"constant continuous"
+      ~given_list:(List.map observed [ 0; 5; 10; 100 ])
+      ~expected_list:[ 42; 42; 42; 42 ]
+      ~occ_encoding:Alcotest.int;
+    Alcotest.test_case "constant is not primitive" `Quick (fun () ->
+        let raised =
+          try
+            Bttfrp.refine event (Bttfrp.Time.of_int 0) 0;
+            false
+          with Bttfrp.Not_primitive -> true
+        in
+        Alcotest.(check bool) "raises Not_primitive" true raised);
+  ]
+
 let tests =
   [
     ("discrete primitive", test_primitive_discrete ());
     ("continuous primitive", test_primitive_continuous ());
     ("discrete map", test_map_discrete ());
+    ("discrete map2", test_map2_discrete ());
     ("continuous map", test_map_continuous ());
     ("continuous map2", test_map2_continuous ());
     ("continuous complete", test_complete ());
     ("continuous fix", test_fix_continuous ());
+    ("continuous constant", test_constant_continuous ());
   ]

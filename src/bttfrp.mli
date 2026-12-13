@@ -61,6 +61,13 @@ type discrete
 (** Phantom type of events that hold a value over intervals of time. *)
 type continuous
 
+(** Raised by {!refine} when applied to a derived event. *)
+exception Not_primitive
+
+(** Raised by {!refine} and {!observe} when the instant is before
+    {!Time.origin}. *)
+exception Before_origin
+
 module Discrete : sig
   (** [create ()] is a fresh primitive discrete event with no occurrence yet. *)
   val create : unit -> (discrete, 'a) event
@@ -68,6 +75,14 @@ module Discrete : sig
   (** [map ~f e] is the discrete event that occurs with [f v] whenever [e]
       occurs with [v]. *)
   val map : f:('a -> 'b) -> (discrete, 'a) event -> (discrete, 'b) event
+
+  (** [map2 ~f e1 e2] is the discrete event that occurs with [f v1 v2] when both
+      [e1] occurs with [v1] and [e2] occurs with [v2]. *)
+  val map2 :
+    f:('a -> 'b -> 'c) ->
+    (discrete, 'a) event ->
+    (discrete, 'b) event ->
+    (discrete, 'c) event
 end
 
 module Continuous : sig
@@ -107,6 +122,10 @@ module Continuous : sig
   val fix :
     fix_f:((continuous, 'a) event -> (continuous, 'a) event * 'b) ->
     (continuous, 'a) event * 'b
+
+  (** [constant v] is the continuous event that holds [v] at every instant, from
+      {!Time.origin} onward. *)
+  val constant : 'a -> (continuous, 'a) event
 end
 
 (** [refine e t v] sets the primitive event [e] to [v] at instant [t] and

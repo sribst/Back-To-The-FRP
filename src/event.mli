@@ -10,6 +10,12 @@ type discrete
 (** Phantom type of continuous events. *)
 type continuous
 
+(** Raised by {!refine} on a derived event. *)
+exception Not_primitive
+
+(** Raised by {!refine} and {!observe} before {!Time.origin}. *)
+exception Before_origin
+
 (** An event of kind ['t] carrying values of type ['a]. *)
 type ('t, 'a) event
 
@@ -57,6 +63,9 @@ module Continuous : sig
   val fix :
     fix_f:((continuous, 'a) event -> (continuous, 'a) event * 'b) ->
     (continuous, 'a) event * 'b
+
+  (** [constant v] is the continuous event that holds [v] at every instant. *)
+  val constant : 'a -> (continuous, 'a) event
 end
 
 (** Set a primitive event to a value at an instant.
