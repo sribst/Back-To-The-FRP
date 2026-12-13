@@ -4,7 +4,6 @@ type t = time
 
 let origin = 0
 
-(* let infinity = max_int *)
 let next = succ
 
 let prev = pred
