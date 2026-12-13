@@ -431,6 +431,14 @@ let observe_opt (type t) ?(produce = true) event time =
     let module E = (val !event : Sig with type t = t) in
     try Some (E.observe ~produce time) with Not_found -> None
 
+let refine_all (type t) event inputs =
+  List.iter
+    (fun (time, occ) -> refine event (Time.of_int time) occ)
+    (List.stable_sort (fun (t1, _) (t2, _) -> compare t1 t2) inputs)
+
+let observe_all (type t) ?(produce = true) event times =
+  List.map (fun time -> observe_opt ~produce event (Time.of_int time)) times
+
 let empty (type t) event =
   let module E = (val !event : Sig with type t = t) in
   let _ = E.cache := Cache.empty in
