@@ -1,2 +1,3 @@
 (library
- (name bttfrp))
+ (name bttfrp)
+ (public_name bttfrp))

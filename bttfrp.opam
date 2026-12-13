@@ -1,0 +1,26 @@
+opam-version: "2.0"
+synopsis: "Functional reactive programming over a discrete logical time"
+description: """
+Back-To-The-FRP is a small FRP library in OCaml: discrete and continuous
+events over a logical integer time, with map/map2/merge/filter/switch,
+complete/previous/fix combinators, and pull-based observation.
+"""
+maintainer: "sribst"
+authors: ["sribst"]
+license: "GPL-3.0-or-later"
+homepage: "https://github.com/sribst/Back-To-The-FRP"
+bug-reports: "https://github.com/sribst/Back-To-The-FRP/issues"
+doc: "https://github.com/sribst/Back-To-The-FRP"
+depends: [
+  "ocaml" {>= "5.0"}
+  "dune" {>= "3.25" & build}
+  "alcotest" {with-test}
+  "odoc" {with-doc}
+]
+build: [
+  ["dune" "subst"] {dev}
+  [
+    "dune" "build" "-p" name "-j" jobs "@install" "@runtest" {with-test}
+    "@doc" {with-doc}
+  ]
+]
