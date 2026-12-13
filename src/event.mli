@@ -1,14 +1,26 @@
+(** Internal implementation of events.
+
+    An event is a first-class module stored in a reference, holding an
+    occurrence {!Cache.t}, a validity {!Interval.t} and the list of derived
+    events that must be notified when it changes. *)
+
+(** Phantom type of discrete events. *)
 type discrete
 
+(** Phantom type of continuous events. *)
 type continuous
 
+(** An event of kind ['t] carrying values of type ['a]. *)
 type ('t, 'a) event
 
 module Discrete : sig
+  (** Fresh primitive discrete event. *)
   val create : unit -> (discrete, 'a) event
 
+  (** [map ~f e] occurs with [f v] whenever [e] occurs with [v]. *)
   val map : f:('a -> 'b) -> (discrete, 'a) event -> (discrete, 'b) event
 
+  (** [map2 ~f e1 e2] occurs with [f v1 v2] when both [e1] and [e2] occur. *)
   val map2 :
     f:('a -> 'b -> 'c) ->
     (discrete, 'a) event ->
@@ -17,36 +29,57 @@ module Discrete : sig
 end
 
 module Continuous : sig
+  (** Fresh primitive continuous event. *)
   val create : unit -> (continuous, 'a) event
 
+  (** [map ~f e] holds [f v] where [e] holds [v]. *)
   val map : f:('a -> 'b) -> (continuous, 'a) event -> (continuous, 'b) event
 
+  (** [map2 ~f e1 e2] holds [f v1 v2] where [e1] holds [v1] and [e2] holds [v2].
+  *)
   val map2 :
     f:('a -> 'b -> 'c) ->
     (continuous, 'a) event ->
     (continuous, 'b) event ->
     (continuous, 'c) event
 
+  (** Lift a discrete event to a continuous one holding its last value. *)
   val complete : (discrete, 'a) event -> (continuous, 'a) event
 
+  (** Like {!complete}, holding [default] before the first occurrence. *)
   val complete_default :
     default:'a -> (discrete, 'a) event -> (continuous, 'a) event
 
+  (** Value of the input at the previous instant, [origin] at {!Time.origin}. *)
   val previous : origin:'a -> (continuous, 'a) event -> (continuous, 'a) event
 
+  (** Recursive definition of a continuous event. *)
   val fix :
     fix_f:((continuous, 'a) event -> (continuous, 'a) event * 'b) ->
     (continuous, 'a) event * 'b
 end
 
+(** Set a primitive event to a value at an instant.
+
+    @raise Before_origin if the instant is before {!Time.origin}.
+    @raise Not_primitive if the event is derived. *)
 val refine : ('t, 'a) event -> Time.t -> 'a -> unit
 
+(** Value of the event at an instant.
+
+    @raise Before_origin if the instant is before {!Time.origin}.
+    @raise Not_found if the event has no value at that instant. *)
 val observe : ?produce:bool -> ('t, 'a) event -> Time.t -> 'a
 
+(** Forget all cached occurrences and validity intervals of the event. *)
 val empty : ('t, 'a) event -> unit
 
+(** Print the cached occurrences of the event. Debugging helper. *)
 val print_value : ('t, 'a) event -> ('a -> string) -> string -> unit
 
+(** Print the validity intervals of the event. Debugging helper. *)
 val print_time : ('t, 'a) event -> string -> unit
 
+(** Validity bindings of the event, as [(time, is_valid)] pairs. Debugging
+    helper. *)
 val get_interval_list : ('t, 'a) event -> (int * bool) list

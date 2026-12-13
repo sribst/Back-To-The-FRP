@@ -1,3 +1,13 @@
+(** Implementation of the event model.
+
+    Each event is a first-class module stored in a reference. It carries an
+    occurrence {!Cache.t}, a validity {!Interval.t} and the list of derived
+    events ({!production}) that are notified when it is refined or observed.
+
+    Three signal kinds drive the lookup of a value: [`D] for an exact discrete
+    occurrence, [`C] for the latest continuous value, and [`N] to fall back on
+    the event's own kind. *)
+
 type signal_type = [ `C | `D | `N ]
 
 module type Event = sig
@@ -347,7 +357,8 @@ let empty (type t) event =
   let _ = E.cache := Cache.empty in
   E.interval_time := Interval.empty
 
-(** {2 Debug function} *)
+(** {2 Debugging} *)
+
 let print_value (type t) event fct =
   let module Sig = (val !event : Sig with type t = t) in
   Cache.print !Sig.cache fct
