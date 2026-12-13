@@ -20,7 +20,7 @@ jobs:
         with:
           ocaml-compiler: ${{ matrix.ocaml-compiler }}
       - name: Install dependencies
-        run: eval $(opam env) && opam install . --deps-only --with-test --with-doc -y
+        run: eval $(opam env) && opam install . --deps-only --with-test --with-doc --with-dev -y
       - name: Build
         run: eval $(opam env) && dune build
       - name: Test
