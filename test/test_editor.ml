@@ -1,3 +1,7 @@
+(** Tests for the editor model of [example/editor.ml]: user actions are refined
+    into the discrete [user] event at given times, and the resulting [text] is
+    observed at given times. *)
+
 open Editor
 
 let text_t =
@@ -9,6 +13,10 @@ let text_t =
     let pp fmt (l, r) = Format.fprintf fmt "@[@<20>%s|@<20>%s@]" l r
   end in
   (module M : Alcotest.TESTABLE with type t = M.t)
+
+let refine time action = Bttfrp.refine user (Bttfrp.Time.of_int time) action
+
+let observe time = Bttfrp.observe ~produce:false text (Bttfrp.Time.of_int time)
 
 let basic_refine_list =
   [ (0, Insert "12345"); (1, Left 3); (2, Del 2); (3, Nothing); (4, Right 4) ]
@@ -45,6 +53,22 @@ let observe_2_expected_list =
     ("AB", "GHIJ");
     ("AB", "GHIJ");
     ("ABGH", "IJ");
+    ("ABGHIJ", "");
+  ]
+
+(* When every refine happens before any observe, the last action refined at
+   a given time wins for that time. *)
+let observe_2_expected_then_list =
+  [
+    ("ABCDEFGHIJ", "");
+    ("ABCDEFGHIJ", "");
+    ("ABCDEF", "GHIJ");
+    ("ABCDEF", "GHIJ");
+    ("AB", "GHIJ");
+    ("AB", "GHIJ");
+    ("AB", "GHIJ");
+    ("AB", "GHIJ");
+    ("ABGHIJ", "");
     ("ABGHIJ", "");
   ]
 
@@ -101,73 +125,56 @@ let not_inline_expected_no_order_then_list =
     ("A", "CD") (* 5 *);
   ]
 
-let refine_fct t v = Bttfrp.S.refine user (Bttfrp.T.of_int t) v
+let refine_and_observe_case name refine_list time_list expected_list =
+  Alcotest.test_case (name ^ " refine and observe") `Quick (fun () ->
+      empty_all ();
+      let given_list =
+        Test.refine_and_observe ~refine ~observe ~refine_list ~time_list
+      in
+      Alcotest.(check (list text_t)) name expected_list given_list)
 
-let observe_fct t = Bttfrp.S.observe text (Bttfrp.T.of_int t)
+let refine_then_observe_case name refine_list time_list expected_list =
+  Alcotest.test_case (name ^ " refine then observe") `Quick (fun () ->
+      empty_all ();
+      let given_list =
+        Test.refine_then_observe ~refine ~observe ~refine_list ~time_list
+      in
+      Alcotest.(check (list text_t)) name expected_list given_list)
 
-let c n rl tl el =
-  empty_all ();
-  Test.run_cont
-    ~and_exit:false
-    n
-    (fun (l, r) -> " " ^ l ^ "|" ^ r ^ " ")
-    "same text"
-    text_t
-    refine_fct
-    rl
-    observe_fct
-    tl
-    el
+let both_cases name refine_list time_list expected_continue expected_then =
+  [
+    refine_and_observe_case name refine_list time_list expected_continue;
+    refine_then_observe_case name refine_list time_list expected_then;
+  ]
 
-let t n rl tl el =
-  empty_all ();
-  Test.run_then
-    ~and_exit:false
-    n
-    (fun (l, r) -> " " ^ l ^ "|" ^ r ^ " ")
-    "same text"
-    text_t
-    refine_fct
-    rl
-    observe_fct
-    tl
-    el
-
-let () =
-  c
-    "observe 2"
-    observe_2_refine_list
-    observe_2_time_list
-    observe_2_expected_list;
-  c "basic" basic_refine_list basic_time_list basic_expected_list;
-  t "basic" basic_refine_list basic_time_list basic_expected_list;
-  c
-    "not inline time order"
-    not_inline_refine_list
-    not_inline_time_order_list
-    not_inline_expected_order_continue_list;
-  t
-    "not inline time order"
-    not_inline_refine_list
-    not_inline_time_order_list
-    not_inline_expected_order_then_list;
-  c
-    "not inline time same order"
-    not_inline_refine_list
-    not_inline_time_same_order_list
-    not_inline_expected_same_order_continue_list;
-  t
-    "not inline time same order"
-    not_inline_refine_list
-    not_inline_time_same_order_list
-    not_inline_expected_same_order_then_list;
-  c
-    "not inline time no order"
-    not_inline_refine_list
-    not_inline_time_no_order_list
-    not_inline_expected_no_order_continue_list;
-  t
-    "not inline time no order"
-    not_inline_refine_list
-    not_inline_time_no_order_list
-    not_inline_expected_no_order_then_list
+let tests =
+  both_cases
+    "basic"
+    basic_refine_list
+    basic_time_list
+    basic_expected_list
+    basic_expected_list
+  @ both_cases
+      "observe 2"
+      observe_2_refine_list
+      observe_2_time_list
+      observe_2_expected_list
+      observe_2_expected_then_list
+  @ both_cases
+      "not inline time order"
+      not_inline_refine_list
+      not_inline_time_order_list
+      not_inline_expected_order_continue_list
+      not_inline_expected_order_then_list
+  @ both_cases
+      "not inline time same order"
+      not_inline_refine_list
+      not_inline_time_same_order_list
+      not_inline_expected_same_order_continue_list
+      not_inline_expected_same_order_then_list
+  @ both_cases
+      "not inline time no order"
+      not_inline_refine_list
+      not_inline_time_no_order_list
+      not_inline_expected_no_order_continue_list
+      not_inline_expected_no_order_then_list
