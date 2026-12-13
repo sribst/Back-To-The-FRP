@@ -8,7 +8,12 @@
     {!Continuous.create}, fed with {!refine} and read with {!observe}. Derived
     events are built from them with {!Discrete.map}, {!Continuous.map},
     {!Continuous.map2}, {!Continuous.complete}, {!Continuous.complete_default},
-    {!Continuous.previous} and {!Continuous.fix}. *)
+    {!Continuous.previous} and {!Continuous.fix}.
+
+    Values are pulled on demand: primitive events keep the history of their
+    occurrences, derived events keep only their latest value and re-derive past
+    values when observed (memoized per {!observe} call), so memory stays bounded
+    and each event is computed at most once per observation. *)
 
 module Time : sig
   (** Logical time: a non-negative integer instant. The first valid instant is

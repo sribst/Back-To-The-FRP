@@ -519,6 +519,45 @@ let test_switch_continuous () =
       ~occ_encoding:Alcotest.int;
   ]
 
+let test_memoized_diamond () =
+  let refined_event = Bttfrp.Discrete.create () in
+  let count = ref 0 in
+  let mapped =
+    Bttfrp.Discrete.map
+      ~f:(fun x ->
+        incr count;
+        x + 1)
+      refined_event
+  in
+  let observed = Bttfrp.Discrete.map2 ~f:( + ) mapped mapped in
+  Bttfrp.refine refined_event (Bttfrp.Time.of_int 0) 10;
+  let v1 = Bttfrp.observe ~produce:false observed (Bttfrp.Time.of_int 0) in
+  let c1 = !count in
+  let v2 = Bttfrp.observe ~produce:false observed (Bttfrp.Time.of_int 0) in
+  [
+    Test.test_observed_list
+      ~case_name:"diamond values"
+      ~given_list:[ v1; v2 ]
+      ~expected_list:[ 22; 22 ]
+      ~occ_encoding:Alcotest.int;
+    Alcotest.test_case "memoized within one observe" `Quick (fun () ->
+        Alcotest.(check int) "f called once for one observe" 1 c1);
+  ]
+
+let test_rederive_past_values () =
+  let refined_event = Bttfrp.Continuous.create () in
+  let observed = Bttfrp.Continuous.map ~f:(fun x -> x * 10) refined_event in
+  Bttfrp.refine refined_event (Bttfrp.Time.of_int 0) 1;
+  Bttfrp.refine refined_event (Bttfrp.Time.of_int 10) 2;
+  let obs t = Bttfrp.observe ~produce:false observed (Bttfrp.Time.of_int t) in
+  [
+    Test.test_observed_list
+      ~case_name:"past values re-derived"
+      ~given_list:[ obs 10; obs 0; obs 10; obs 5 ]
+      ~expected_list:[ 20; 10; 20; 10 ]
+      ~occ_encoding:Alcotest.int;
+  ]
+
 let tests =
   [
     ("discrete primitive", test_primitive_discrete ());
@@ -537,4 +576,6 @@ let tests =
     ("continuous filter", test_filter_continuous ());
     ("discrete switch", test_switch_discrete ());
     ("continuous switch", test_switch_continuous ());
+    ("diamond memoized", test_memoized_diamond ());
+    ("past values re-derived", test_rederive_past_values ());
   ]

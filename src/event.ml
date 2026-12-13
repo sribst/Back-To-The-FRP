@@ -4,6 +4,11 @@
     occurrence {!Cache.t}, a validity {!Interval.t} and the list of derived
     events ({!production}) that are notified when it is refined or observed.
 
+    Primitive events keep the full history of their occurrences. Derived events
+    store only their latest value: on [observe] the value is re-derived from the
+    derivation, memoized per query ({!observe_memo}) so each event is computed
+    at most once per observation — bounded memory, no recomputation.
+
     Three signal kinds drive the lookup of a value: [`D] for an exact discrete
     occurrence, [`C] for the latest continuous value, and [`N] to fall back on
     the event's own kind. *)
@@ -12,6 +17,8 @@ type signal_type = [ `C | `D | `N ]
 
 module type Event = sig
   type t
+
+  val uid : int
 
   val primitive : bool
 
@@ -38,10 +45,23 @@ end
 
 type ('t, 'a) event = (module Sig with type t = 'a) ref
 
+let next_uid = ref 0
+
+let new_uid () =
+  incr next_uid;
+  !next_uid
+
+(* Memo table for one top-level [observe] call: (event uid, time) -> result.
+   Reset at each [observe], so derived events are computed at most once per
+   query without keeping any persistent per-time cache. *)
+let observe_memo : (int * int, Obj.t) Hashtbl.t = Hashtbl.create 64
+
 let create (type t) signal_type =
   ref
     (module struct
       type nonrec t = t
+
+      let uid = new_uid ()
 
       let cache = ref Cache.empty
 
@@ -89,6 +109,8 @@ let make (type t t') ~signal_type ~event ~definition:new_definition
       (module struct
         type nonrec t = t'
 
+        let uid = new_uid ()
+
         let cache = ref Cache.empty
 
         let interval_time = ref Interval.empty
@@ -98,27 +120,25 @@ let make (type t t') ~signal_type ~event ~definition:new_definition
         let primitive = false
 
         let refine time1 time2 occ =
-          if time1 < time2 then
-            cache := Cache.filter (fun t _ -> t < time1 || t > time2) !cache;
-          cache := Cache.add !cache time1 occ;
+          cache := Cache.add Cache.empty time1 occ;
           interval_time := Interval.validate !interval_time time1 time2
 
-        let rec search time = function
-          | `D -> Cache.occurence time !cache
-          | `C -> Cache.last_occurence time !cache
-          | _ -> search time signal_type
-
-        let definition search_signal_type time =
+        let definition _search_signal_type time =
           if Time.before_origin time then None
           else
-            let (_time, is_valid) = Interval.valid time !interval_time in
-            if is_valid then search time search_signal_type
-            else
-              match new_definition time with
-              | None -> None
-              | Some (def_time, occ) as time_occ ->
-                  refine def_time time occ;
-                  time_occ
+            let key = (uid, Time.to_int time) in
+            match Hashtbl.find_opt observe_memo key with
+            | Some res -> (Obj.magic res : (Time.t * t') option)
+            | None ->
+                let res =
+                  match new_definition time with
+                  | None -> None
+                  | Some (def_time, occ) as time_occ ->
+                      refine def_time time occ;
+                      time_occ
+                in
+                Hashtbl.replace observe_memo key (Obj.magic res);
+                res
 
         let invalidate_production time =
           List.iter (fun (module E : Event) -> E.invalidate time) !production
@@ -165,6 +185,8 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
       (module struct
         type nonrec t = t'
 
+        let uid = new_uid ()
+
         let cache = ref Cache.empty
 
         let interval_time = ref Interval.empty
@@ -174,27 +196,25 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
         let primitive = false
 
         let refine time1 time2 occ =
-          if time1 < time2 then
-            cache := Cache.filter (fun t _ -> t < time1 || t > time2) !cache;
-          cache := Cache.add !cache time1 occ;
+          cache := Cache.add Cache.empty time1 occ;
           interval_time := Interval.validate !interval_time time1 time2
 
-        let rec search time = function
-          | `D -> Cache.occurence time !cache
-          | `C -> Cache.last_occurence time !cache
-          | `N -> search time signal_type
-
-        let definition search_signal_type time =
+        let definition _search_signal_type time =
           if Time.before_origin time then None
           else
-            let (_time, is_valid) = Interval.valid time !interval_time in
-            if is_valid then search time search_signal_type
-            else
-              match definition time with
-              | None -> None
-              | Some (found_time, occ) as time_occ ->
-                  refine found_time time occ;
-                  time_occ
+            let key = (uid, Time.to_int time) in
+            match Hashtbl.find_opt observe_memo key with
+            | Some res -> (Obj.magic res : (Time.t * t') option)
+            | None ->
+                let res =
+                  match definition time with
+                  | None -> None
+                  | Some (found_time, occ) as time_occ ->
+                      refine found_time time occ;
+                      time_occ
+                in
+                Hashtbl.replace observe_memo key (Obj.magic res);
+                res
 
         let invalidate_production time =
           let invalidate (module E : Event) = E.invalidate time in
@@ -400,9 +420,10 @@ let refine (type t) event time occurence =
 
 let observe (type t) ?(produce = true) event time =
   if Time.before_origin time then raise Before_origin
-  else
+  else (
+    Hashtbl.reset observe_memo;
     let module E = (val !event : Sig with type t = t) in
-    E.observe ~produce time
+    E.observe ~produce time)
 
 let observe_opt (type t) ?(produce = true) event time =
   if Time.before_origin time then raise Before_origin

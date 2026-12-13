@@ -2,7 +2,9 @@
 
     An event is a first-class module stored in a reference, holding an
     occurrence {!Cache.t}, a validity {!Interval.t} and the list of derived
-    events that must be notified when it changes. *)
+    events that must be notified when it changes. Primitive events keep their
+    full occurrence history; derived events store only their latest value and
+    re-derive past values on demand (memoized per [observe] call). *)
 
 (** Phantom type of discrete events. *)
 type discrete
