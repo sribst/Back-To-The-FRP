@@ -64,6 +64,14 @@ example/   the editor library and its interactive bash front-end
 test/      alcotest suites: basic FRP semantics (test/basic.ml) and editor scenarios (test/test_editor.ml)
 ```
 
+## Implementation notes
+
+The library is pull-based: primitive events keep the history of their
+occurrences (the only materialized storage), while derived events keep only
+their latest value and re-derive past values on demand. Each `observe` call is
+memoized, so every event is computed at most once per observation — bounded
+memory, no recomputation within a query.
+
 ## Documentation
 
 The public API is documented with ocamldoc comments; generate the HTML docs
