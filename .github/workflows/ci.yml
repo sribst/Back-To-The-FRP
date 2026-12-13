@@ -14,11 +14,13 @@ jobs:
         ocaml-compiler: ["5.2", "5.3", "5.5"]
     steps:
       - uses: actions/checkout@v4
+      - name: Update apt package index
+        run: sudo apt-get update
       - uses: ocaml/setup-ocaml@v3
         with:
           ocaml-compiler: ${{ matrix.ocaml-compiler }}
       - name: Install dependencies
-        run: opam install . --deps-only --with-test --with-doc
+        run: opam install . --deps-only --with-test --with-doc -y
       - name: Build
         run: dune build
       - name: Test
