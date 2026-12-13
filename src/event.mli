@@ -41,6 +41,10 @@ module Discrete : sig
   (** [filter ~f e] occurs with [v] only when [e] occurs with [v] and [f v] is
       [true]. *)
   val filter : f:('a -> bool) -> (discrete, 'a) event -> (discrete, 'a) event
+
+  (** [switch outer] follows the current inner event of the event-of-events
+      [outer]. *)
+  val switch : (discrete, (discrete, 'a) event) event -> (discrete, 'a) event
 end
 
 module Continuous : sig
@@ -75,6 +79,19 @@ module Continuous : sig
 
   (** [constant v] is the continuous event that holds [v] at every instant. *)
   val constant : 'a -> (continuous, 'a) event
+
+  (** [merge e1 e2] holds the value of whichever input changed last. *)
+  val merge :
+    (continuous, 'a) event -> (continuous, 'a) event -> (continuous, 'a) event
+
+  (** [filter ~f e] holds [v] where [e] holds [v] and [f v] is [true]. *)
+  val filter :
+    f:('a -> bool) -> (continuous, 'a) event -> (continuous, 'a) event
+
+  (** [switch outer] follows the current inner event of the event-of-events
+      [outer]. *)
+  val switch :
+    (discrete, (continuous, 'a) event) event -> (continuous, 'a) event
 end
 
 (** Set a primitive event to a value at an instant.

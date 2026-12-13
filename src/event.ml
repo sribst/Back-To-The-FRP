@@ -272,12 +272,18 @@ let merge signal_type event1 event2 =
       ( event_definition event1 signal_type time,
         event_definition event2 signal_type time )
     with
-    | ((Some _ as occ1), _) -> occ1
+    | (Some (time1, occ1), Some (time2, occ2)) ->
+        if Time.to_int time2 > Time.to_int time1 then Some (time2, occ2)
+        else Some (time1, occ1)
+    | ((Some _ as occ1), None) -> occ1
     | (None, occ2) -> occ2
   in
   let push occ1 occ2 =
     match (occ1, occ2) with
-    | ((Some _ as occ1), _) -> occ1
+    | (Some (time1, occ1), Some (time2, occ2)) ->
+        if Time.to_int time2 > Time.to_int time1 then Some (time2, occ2)
+        else Some (time1, occ1)
+    | ((Some _ as occ1), None) -> occ1
     | (None, occ2) -> occ2
   in
   make2 ~signal_type ~event1 ~event2 ~definition ~push
@@ -331,6 +337,19 @@ type discrete
 
 type continuous
 
+let switch (type s a) signal_type (outer : (discrete, (s, a) event) event) :
+    (s, a) event =
+  let definition time =
+    match event_definition outer `C time with
+    | None -> None
+    | Some (switch_time, inner) -> (
+        match event_definition inner signal_type time with
+        | Some (def_time, occ) -> Some (max switch_time def_time, occ)
+        | None -> None)
+  in
+  let push _time _occ = None in
+  make ~signal_type ~event:outer ~definition ~push
+
 module Discrete = struct
   let create () = create `D
 
@@ -341,6 +360,8 @@ module Discrete = struct
   let merge e1 e2 = merge `D e1 e2
 
   let filter ~f event = filter `D ~f event
+
+  let switch outer = switch `D outer
 end
 
 module Continuous = struct
@@ -359,6 +380,12 @@ module Continuous = struct
   let fix ~fix_f = fix `C ~fix_f
 
   let constant value = complete_default ~default:value (Discrete.create ())
+
+  let merge e1 e2 = merge `C e1 e2
+
+  let filter ~f event = filter `C ~f event
+
+  let switch outer = switch `C outer
 end
 
 exception Not_primitive
