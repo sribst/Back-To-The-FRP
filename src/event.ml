@@ -4,6 +4,11 @@
     occurrence {!Cache.t}, a validity {!Interval.t} and the list of derived
     events ({!production}) that are notified when it is refined or observed.
 
+    Primitive events keep the full history of their occurrences. Derived events
+    keep only their latest value (a singleton cache): past values are re-derived
+    on demand from the derivation, so memory stays bounded and observing the
+    latest value never recomputes.
+
     Three signal kinds drive the lookup of a value: [`D] for an exact discrete
     occurrence, [`C] for the latest continuous value, and [`N] to fall back on
     the event's own kind. *)
@@ -98,29 +103,19 @@ let make (type t t') ~signal_type ~event ~definition:new_definition
         let primitive = false
 
         let refine time1 time2 occ =
-          if time1 < time2 then
-            cache := Cache.filter (fun t _ -> t < time1 || t > time2) !cache;
-          cache := Cache.add !cache time1 occ;
+          cache := Cache.add Cache.empty time1 occ;
           interval_time := Interval.validate !interval_time time1 time2
 
         (* TODO if `C && b then return good value (possibly > at t' with previous_value  *)
 
-        let rec search time = function
-          | `D -> Cache.occurence time !cache
-          | `C -> Cache.last_occurence time !cache
-          | _ -> search time signal_type
-
         let definition search_signal_type time =
           if Time.before_origin time then None
           else
-            let (_time, is_valid) = Interval.valid time !interval_time in
-            if is_valid then search time search_signal_type
-            else
-              match new_definition time with
-              | None -> None
-              | Some (def_time, occ) as time_occ ->
-                  refine def_time time occ;
-                  time_occ
+            match new_definition time with
+            | None -> None
+            | Some (def_time, occ) as time_occ ->
+                refine def_time time occ;
+                time_occ
 
         let invalidate_production time =
           List.iter (fun (module E : Event) -> E.invalidate time) !production
@@ -176,15 +171,8 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
         let primitive = false
 
         let refine time1 time2 occ =
-          if time1 < time2 then
-            cache := Cache.filter (fun t _ -> t < time1 || t > time2) !cache;
-          cache := Cache.add !cache time1 occ;
+          cache := Cache.add Cache.empty time1 occ;
           interval_time := Interval.validate !interval_time time1 time2
-
-        let rec search time = function
-          | `D -> Cache.occurence time !cache
-          | `C -> Cache.last_occurence time !cache
-          | `N -> search time signal_type
 
         (* HERE TODO new definition with `D & `C; del pull *)
 
@@ -192,14 +180,11 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
         let definition search_signal_type time =
           if Time.before_origin time then None
           else
-            let (_time, is_valid) = Interval.valid time !interval_time in
-            if is_valid then search time search_signal_type
-            else
-              match definition time with
-              | None -> None
-              | Some (found_time, occ) as time_occ ->
-                  refine found_time time occ;
-                  time_occ
+            match definition time with
+            | None -> None
+            | Some (found_time, occ) as time_occ ->
+                refine found_time time occ;
+                time_occ
 
         let invalidate_production time =
           let invalidate (module E : Event) = E.invalidate time in
