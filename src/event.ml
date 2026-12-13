@@ -334,6 +334,8 @@ module Continuous = struct
   let previous ~origin event = previous `C ~origin event
 
   let fix ~fix_f = fix `C ~fix_f
+
+  let constant value = complete_default ~default:value (Discrete.create ())
 end
 
 exception Not_primitive
