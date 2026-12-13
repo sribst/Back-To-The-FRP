@@ -184,6 +184,18 @@ val observe : ?produce:bool -> ('t, 'a) event -> Time.t -> 'a
     @raise Before_origin if [t] is before {!Time.origin}. *)
 val observe_opt : ?produce:bool -> ('t, 'a) event -> Time.t -> 'a option
 
+(** [refine_all e inputs] refines the primitive event [e] at each
+    [(time, value)] of [inputs], applied in increasing time order (the list may
+    be given out of order; on equal times the last one wins). Batch driver entry
+    point: feed a whole scenario into an event at once.
+
+    @raise Before_origin if a time is before {!Time.origin}.
+    @raise Not_primitive if [e] is a derived event. *)
+val refine_all : ('t, 'a) event -> (int * 'a) list -> unit
+
+(** [observe_all e times] is [observe_opt e t] for each [t] of [times]. *)
+val observe_all : ?produce:bool -> ('t, 'a) event -> int list -> 'a option list
+
 (** [empty e] forgets all cached occurrences and validity intervals of [e]. *)
 val empty : ('t, 'a) event -> unit
 

@@ -558,6 +558,19 @@ let test_rederive_past_values () =
       ~occ_encoding:Alcotest.int;
   ]
 
+let test_driver () =
+  let event = Bttfrp.Continuous.create () in
+  let mapped = Bttfrp.Continuous.map ~f:(fun x -> x * 2) event in
+  Bttfrp.refine_all event [ (4, 4); (0, 0); (2, 2) ];
+  let obs = Bttfrp.observe_all ~produce:false mapped [ 0; 2; 3; 4 ] in
+  [
+    Test.test_observed_list
+      ~case_name:"refine_all / observe_all"
+      ~given_list:obs
+      ~expected_list:[ Some 0; Some 4; Some 4; Some 8 ]
+      ~occ_encoding:Alcotest.(option int);
+  ]
+
 let tests =
   [
     ("discrete primitive", test_primitive_discrete ());
@@ -578,4 +591,5 @@ let tests =
     ("continuous switch", test_switch_continuous ());
     ("diamond memoized", test_memoized_diamond ());
     ("past values re-derived", test_rederive_past_values ());
+    ("driver refine_all/observe_all", test_driver ());
   ]

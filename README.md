@@ -16,7 +16,9 @@ An *event* is a value that evolves over time. Time is a non-negative integer
   `Continuous.merge`, `Continuous.filter`, `Continuous.switch`).
 
 Primitive events are fed with `Bttfrp.refine` and read with `Bttfrp.observe`
-(or `Bttfrp.observe_opt` for a non-raising read);
+(or `Bttfrp.observe_opt` for a non-raising read). To replay a whole scenario at
+once, use the batch driver entry points `Bttfrp.refine_all` (inputs given as
+`(time, value)` pairs, applied in time order) and `Bttfrp.observe_all`;
 derived events are built from them with the combinators above. Recursive
 feedback loops (an editor whose text depends on its previous text) are
 expressed with `Continuous.fix`.
