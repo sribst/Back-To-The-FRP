@@ -10,8 +10,7 @@ let occurence time cache =
 let last_occurence time cache =
   let (l_cache, occ_opt, _r_cache) = Time.Timemap.split time cache in
   match occ_opt with
-  | Some occ ->
-      Some (time, occ)
+  | Some occ -> Some (time, occ)
   | None ->
       if Time.Timemap.is_empty l_cache then None
       else Some (Time.Timemap.max_binding l_cache)
@@ -19,9 +18,8 @@ let last_occurence time cache =
 let filter = Time.Timemap.filter
 
 let print cache pp name =
-  Printf.printf "\nValue %s :\n%!" name ;
+  Printf.printf "\nValue %s :\n%!" name;
   Time.Timemap.iter
-    (fun time occ ->
-      Printf.printf "| (%d : %s) %!" (Time.to_int time) (pp occ))
-    cache ;
+    (fun time occ -> Printf.printf "| (%d : %s) %!" (Time.to_int time) (pp occ))
+    cache;
   Printf.printf "|\n\n%!"

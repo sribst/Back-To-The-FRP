@@ -11,6 +11,9 @@
 # ocamlbuild working directory
 _build/
 
+# merlin generated files
+.merlin
+
 # ocamlbuild targets
 *.byte
 *.native
