@@ -32,6 +32,15 @@ module Discrete : sig
     (discrete, 'a) event ->
     (discrete, 'b) event ->
     (discrete, 'c) event
+
+  (** [merge e1 e2] occurs with the value of [e1] when [e1] occurs, otherwise
+      with the value of [e2]. *)
+  val merge :
+    (discrete, 'a) event -> (discrete, 'a) event -> (discrete, 'a) event
+
+  (** [filter ~f e] occurs with [v] only when [e] occurs with [v] and [f v] is
+      [true]. *)
+  val filter : f:('a -> bool) -> (discrete, 'a) event -> (discrete, 'a) event
 end
 
 module Continuous : sig
@@ -79,6 +88,11 @@ val refine : ('t, 'a) event -> Time.t -> 'a -> unit
     @raise Before_origin if the instant is before {!Time.origin}.
     @raise Not_found if the event has no value at that instant. *)
 val observe : ?produce:bool -> ('t, 'a) event -> Time.t -> 'a
+
+(** [observe_opt e t] is [Some v] if [e] has value [v] at [t], [None] otherwise.
+
+    @raise Before_origin if the instant is before {!Time.origin}. *)
+val observe_opt : ?produce:bool -> ('t, 'a) event -> Time.t -> 'a option
 
 (** Forget all cached occurrences and validity intervals of the event. *)
 val empty : ('t, 'a) event -> unit

@@ -391,6 +391,64 @@ let test_constant_continuous () =
         Alcotest.(check bool) "raises Not_primitive" true raised);
   ]
 
+let test_merge_discrete () =
+  let create_event () =
+    let refined_event = Bttfrp.Discrete.create () in
+    let maped_event = Bttfrp.Discrete.map ~f:(fun x -> x + 1) refined_event in
+    let observed_event = Bttfrp.Discrete.merge refined_event maped_event in
+    (refined_event, observed_event)
+  in
+  let event_name = "merge discrete" in
+  let time_occ_list = [ (0, 0); (2, 2); (4, 4) ] in
+  let tested_time_list = [ 0; 2; 4 ] in
+  let expected_list = [ 0; 2; 4 ] in
+  let expected_interval_list =
+    [
+      [ (0, true); (1, false) ];
+      [ (0, true); (1, false); (2, true); (3, false) ];
+      [ (0, true); (1, false); (2, true); (3, false); (4, true); (5, false) ];
+    ]
+  in
+  check_both_test_case
+    ~create_event
+    ~event_name
+    ~time_occ_list
+    ~tested_time_list
+    ~expected_list
+    ~expected_interval_list
+    ()
+
+let test_filter_discrete () =
+  let refined_event = Bttfrp.Discrete.create () in
+  let observed =
+    Bttfrp.Discrete.filter ~f:(fun x -> x mod 2 = 0) refined_event
+  in
+  List.iter
+    (fun (t, v) -> Bttfrp.refine refined_event (Bttfrp.Time.of_int t) v)
+    [ (0, 0); (1, 1); (2, 2); (3, 3); (4, 4) ];
+  let obs t =
+    Bttfrp.observe_opt ~produce:false observed (Bttfrp.Time.of_int t)
+  in
+  [
+    Test.test_observed_list
+      ~case_name:"filter values"
+      ~given_list:[ obs 0; obs 1; obs 2; obs 3; obs 4 ]
+      ~expected_list:[ Some 0; None; Some 2; None; Some 4 ]
+      ~occ_encoding:Alcotest.(option int);
+  ]
+
+let test_observe_opt () =
+  let event = Bttfrp.Discrete.create () in
+  Bttfrp.refine event (Bttfrp.Time.of_int 0) 7;
+  let obs t = Bttfrp.observe_opt ~produce:false event (Bttfrp.Time.of_int t) in
+  [
+    Test.test_observed_list
+      ~case_name:"observe_opt"
+      ~given_list:[ obs 0; obs 5 ]
+      ~expected_list:[ Some 7; None ]
+      ~occ_encoding:Alcotest.(option int);
+  ]
+
 let tests =
   [
     ("discrete primitive", test_primitive_discrete ());
@@ -402,4 +460,7 @@ let tests =
     ("continuous complete", test_complete ());
     ("continuous fix", test_fix_continuous ());
     ("continuous constant", test_constant_continuous ());
+    ("discrete merge", test_merge_discrete ());
+    ("discrete filter", test_filter_discrete ());
+    ("observe_opt", test_observe_opt ());
   ]

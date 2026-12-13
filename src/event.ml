@@ -266,6 +266,31 @@ let map2 signal_type ~f event1 event2 =
   in
   make2 ~signal_type ~event1 ~event2 ~definition ~push
 
+let merge signal_type event1 event2 =
+  let definition time =
+    match
+      ( event_definition event1 signal_type time,
+        event_definition event2 signal_type time )
+    with
+    | ((Some _ as occ1), _) -> occ1
+    | (None, occ2) -> occ2
+  in
+  let push occ1 occ2 =
+    match (occ1, occ2) with
+    | ((Some _ as occ1), _) -> occ1
+    | (None, occ2) -> occ2
+  in
+  make2 ~signal_type ~event1 ~event2 ~definition ~push
+
+let filter signal_type ~f event =
+  let definition time =
+    match event_definition event signal_type time with
+    | Some (_, occ) as occ' -> if f occ then occ' else None
+    | None -> None
+  in
+  let push time occ = if f occ then Some (time, occ) else None in
+  make ~signal_type ~event ~definition ~push
+
 let complete signal_type event =
   let definition time = event_definition event `C time in
   let push time occ = Some (time, occ) in
@@ -312,6 +337,10 @@ module Discrete = struct
   let map ~f event = map `D ~f event
 
   let map2 ~f e1 e2 = map2 `D ~f e1 e2
+
+  let merge e1 e2 = merge `D e1 e2
+
+  let filter ~f event = filter `D ~f event
 end
 
 module Continuous = struct
@@ -347,6 +376,12 @@ let observe (type t) ?(produce = true) event time =
   else
     let module E = (val !event : Sig with type t = t) in
     E.observe ~produce time
+
+let observe_opt (type t) ?(produce = true) event time =
+  if Time.before_origin time then raise Before_origin
+  else
+    let module E = (val !event : Sig with type t = t) in
+    try Some (E.observe ~produce time) with Not_found -> None
 
 let empty (type t) event =
   let module E = (val !event : Sig with type t = t) in
