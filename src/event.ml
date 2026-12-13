@@ -103,8 +103,6 @@ let make (type t t') ~signal_type ~event ~definition:new_definition
           cache := Cache.add !cache time1 occ;
           interval_time := Interval.validate !interval_time time1 time2
 
-        (* TODO if `C && b then return good value (possibly > at t' with previous_value  *)
-
         let rec search time = function
           | `D -> Cache.occurence time !cache
           | `C -> Cache.last_occurence time !cache
@@ -186,9 +184,6 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
           | `C -> Cache.last_occurence time !cache
           | `N -> search time signal_type
 
-        (* HERE TODO new definition with `D & `C; del pull *)
-
-        (* HERE TODO, if `C && b then return good value (possibly > at t' with previous_value  *)
         let definition search_signal_type time =
           if Time.before_origin time then None
           else
@@ -216,8 +211,7 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
 
         let push t =
           match (Event1.definition `N t, Event2.definition `N t) with
-          | (None, None) ->
-              invalidate t (* TODO not possible as push is call when new occ*)
+          | (None, None) -> invalidate t
           | (o1, o2) -> (
               match push o1 o2 with
               | None -> invalidate t
