@@ -1,11 +1,13 @@
 let refine_and_observe ~refine ~observe ~refine_list ~time_list =
   List.map2
-    (fun (time, occ) observed_time -> refine time occ ; observe observed_time)
+    (fun (time, occ) observed_time ->
+      refine time occ;
+      observe observed_time)
     refine_list
     time_list
 
 let refine_then_observe ~refine ~observe ~refine_list ~time_list =
-  List.iter (fun (time, occ) -> refine time occ) refine_list ;
+  List.iter (fun (time, occ) -> refine time occ) refine_list;
   List.map (fun time -> observe time) time_list
 
 let test_observed_list ~case_name ~given_list ~expected_list ~occ_encoding =

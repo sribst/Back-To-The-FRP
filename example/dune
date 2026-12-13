@@ -3,9 +3,7 @@
  (libraries bttfrp)
  (modules editor))
 
-
 (executable
  (name bash_editor)
- (libraries editor
-            bttfrp)
+ (libraries editor bttfrp)
  (modules bash_editor))

@@ -1,4 +1,4 @@
-type signal_type = [`C | `D | `N]
+type signal_type = [ `C | `D | `N ]
 
 module type Event = sig
   type t
@@ -30,7 +30,7 @@ type ('t, 'a) event = (module Sig with type t = 'a) ref
 
 let create (type t) signal_type =
   ref
-    ( module struct
+    (module struct
       type nonrec t = t
 
       let cache = ref Cache.empty
@@ -42,12 +42,9 @@ let create (type t) signal_type =
       let primitive = true
 
       let rec search time = function
-        | `D ->
-            Cache.occurence time !cache
-        | `C ->
-            Cache.last_occurence time !cache
-        | _ ->
-            search time signal_type
+        | `D -> Cache.occurence time !cache
+        | `C -> Cache.last_occurence time !cache
+        | _ -> search time signal_type
 
       let definition search_signal_type time = search time search_signal_type
 
@@ -55,7 +52,7 @@ let create (type t) signal_type =
         List.iter (fun (module E : Event) -> E.invalidate time) !production
 
       let refine time _time' occurence =
-        cache := Cache.add !cache time occurence ;
+        cache := Cache.add !cache time occurence;
         invalidate_production time
 
       let push _ = ()
@@ -67,20 +64,19 @@ let create (type t) signal_type =
 
       let observe ~produce time =
         match definition signal_type time with
-        | None ->
-            raise Not_found
+        | None -> raise Not_found
         | Some (def_time, occurence) ->
-            if produce then propagate def_time ;
+            if produce then propagate def_time;
             occurence
     end : Sig
-      with type t = t )
+      with type t = t)
 
 let make (type t t') ~signal_type ~event ~definition:new_definition
     ~push:new_push =
   let module Event = (val !event : Sig with type t = t) in
   let new_event =
     ref
-      ( module struct
+      (module struct
         type nonrec t = t'
 
         let cache = ref Cache.empty
@@ -93,19 +89,16 @@ let make (type t t') ~signal_type ~event ~definition:new_definition
 
         let refine time1 time2 occ =
           if time1 < time2 then
-            cache := Cache.filter (fun t _ -> t < time1 || t > time2) !cache ;
-          cache := Cache.add !cache time1 occ ;
+            cache := Cache.filter (fun t _ -> t < time1 || t > time2) !cache;
+          cache := Cache.add !cache time1 occ;
           interval_time := Interval.validate !interval_time time1 time2
 
         (* TODO if `C && b then return good value (possibly > at t' with previous_value  *)
 
         let rec search time = function
-          | `D ->
-              Cache.occurence time !cache
-          | `C ->
-              Cache.last_occurence time !cache
-          | _ ->
-              search time signal_type
+          | `D -> Cache.occurence time !cache
+          | `C -> Cache.last_occurence time !cache
+          | _ -> search time signal_type
 
         let definition search_signal_type time =
           if Time.before_origin time then None
@@ -114,18 +107,18 @@ let make (type t t') ~signal_type ~event ~definition:new_definition
             if is_valid then search time search_signal_type
             else
               match new_definition time with
-              | None ->
-                  None
+              | None -> None
               | Some (def_time, occ) as time_occ ->
-                  refine def_time time occ ; time_occ
+                  refine def_time time occ;
+                  time_occ
 
         let invalidate_production time =
           List.iter (fun (module E : Event) -> E.invalidate time) !production
 
         let invalidate time =
           if not (Interval.already_invalidate !interval_time time) then (
-            interval_time := Interval.invalidate !interval_time time ;
-            invalidate_production time )
+            interval_time := Interval.invalidate !interval_time time;
+            invalidate_production time)
 
         let propagate time =
           let aux (module E : Event) = E.push time in
@@ -133,30 +126,27 @@ let make (type t t') ~signal_type ~event ~definition:new_definition
 
         let push time =
           match Event.definition `N time with
-          | None ->
-              invalidate time
+          | None -> invalidate time
           | Some (_def_time, occurence) -> (
-            match new_push time occurence with
-            | None ->
-                invalidate time
-            | Some (push_time, push_occ) ->
-                refine push_time push_time push_occ ;
-                propagate push_time )
+              match new_push time occurence with
+              | None -> invalidate time
+              | Some (push_time, push_occ) ->
+                  refine push_time push_time push_occ;
+                  propagate push_time)
 
         let observe ~produce time =
           let (_time, is_valid) = Interval.valid time !interval_time in
           match definition signal_type time with
-          | None ->
-              raise Not_found
+          | None -> raise Not_found
           | Some (def_time, occurence) ->
               if produce then propagate def_time
-              else if not is_valid then invalidate_production time ;
+              else if not is_valid then invalidate_production time;
               occurence
       end : Sig
-        with type t = t' )
+        with type t = t')
   in
   let module New_Event = (val !new_event : Sig with type t = t') in
-  Event.production := (module New_Event) :: !Event.production ;
+  Event.production := (module New_Event) :: !Event.production;
   new_event
 
 let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
@@ -164,7 +154,7 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
   let module Event2 = (val !event2 : Sig with type t = t2) in
   let new_event =
     ref
-      ( module struct
+      (module struct
         type nonrec t = t'
 
         let cache = ref Cache.empty
@@ -177,17 +167,14 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
 
         let refine time1 time2 occ =
           if time1 < time2 then
-            cache := Cache.filter (fun t _ -> t < time1 || t > time2) !cache ;
-          cache := Cache.add !cache time1 occ ;
+            cache := Cache.filter (fun t _ -> t < time1 || t > time2) !cache;
+          cache := Cache.add !cache time1 occ;
           interval_time := Interval.validate !interval_time time1 time2
 
         let rec search time = function
-          | `D ->
-              Cache.occurence time !cache
-          | `C ->
-              Cache.last_occurence time !cache
-          | `N ->
-              search time signal_type
+          | `D -> Cache.occurence time !cache
+          | `C -> Cache.last_occurence time !cache
+          | `N -> search time signal_type
 
         (* HERE TODO new definition with `D & `C; del pull *)
 
@@ -199,10 +186,10 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
             if is_valid then search time search_signal_type
             else
               match definition time with
-              | None ->
-                  None
+              | None -> None
               | Some (found_time, occ) as time_occ ->
-                  refine found_time time occ ; time_occ
+                  refine found_time time occ;
+                  time_occ
 
         let invalidate_production time =
           let invalidate (module E : Event) = E.invalidate time in
@@ -210,8 +197,8 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
 
         let invalidate t =
           if not (Interval.already_invalidate !interval_time t) then (
-            interval_time := Interval.invalidate !interval_time t ;
-            invalidate_production t )
+            interval_time := Interval.invalidate !interval_time t;
+            invalidate_production t)
 
         let propagate time =
           let aux (module E : Event) = E.push time in
@@ -222,27 +209,26 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
           | (None, None) ->
               invalidate t (* TODO not possible as push is call when new occ*)
           | (o1, o2) -> (
-            match push o1 o2 with
-            | None ->
-                invalidate t
-            | Some (t, o) ->
-                refine t t o ; propagate t )
+              match push o1 o2 with
+              | None -> invalidate t
+              | Some (t, o) ->
+                  refine t t o;
+                  propagate t)
 
         let observe ~produce time =
           let (_, is_valid) = Interval.valid time !interval_time in
           match definition signal_type time with
-          | None ->
-              raise Not_found
+          | None -> raise Not_found
           | Some (def_time, occurence) ->
               if produce then propagate def_time
-              else if not is_valid then invalidate_production def_time ;
+              else if not is_valid then invalidate_production def_time;
               occurence
       end : Sig
-        with type t = t' )
+        with type t = t')
   in
   let module New_Event = (val !new_event : Sig with type t = t') in
-  Event1.production := (module New_Event) :: !Event1.production ;
-  Event2.production := (module New_Event) :: !Event2.production ;
+  Event1.production := (module New_Event) :: !Event1.production;
+  Event2.production := (module New_Event) :: !Event2.production;
   new_event
 
 let event_definition (type t) event =
@@ -252,10 +238,8 @@ let event_definition (type t) event =
 let map signal_type ~f event =
   let definition time =
     match event_definition event `C time with
-    | None ->
-        None
-    | Some (def_time, occ) ->
-        Some (def_time, f occ)
+    | None -> None
+    | Some (def_time, occ) -> Some (def_time, f occ)
   in
   let push time occ = Some (time, f occ) in
   make ~signal_type ~event ~definition ~push
@@ -266,15 +250,13 @@ let map2 signal_type ~f event1 event2 =
       ( event_definition event1 signal_type time,
         event_definition event2 signal_type time )
     with
-    | (None, _) | (_, None) ->
-        None
+    | (None, _) | (_, None) -> None
     | (Some (found_time1, occ1), Some (found_time2, occ2)) ->
         Some (max found_time1 found_time2, f occ1 occ2)
   in
   let push occ1 occ2 =
     match (occ1, occ2) with
-    | (None, _) | (_, None) ->
-        None
+    | (None, _) | (_, None) -> None
     | (Some (time1, occ1), Some (time2, occ2)) ->
         Some (max time1 time2, f occ1 occ2)
   in
@@ -288,8 +270,7 @@ let complete signal_type event =
 let complete_default signal_type ~default event =
   let definition time =
     match event_definition event `C time with
-    | None ->
-        Some (Time.origin, default)
+    | None -> Some (Time.origin, default)
     | Some (def_time, occ) ->
         if def_time = time then Some (def_time, occ)
         else Some (Time.next def_time, default)
@@ -302,10 +283,8 @@ let previous signal_type ~origin event =
     if Time.before_origin (Time.prev time) then Some (Time.origin, origin)
     else
       match event_definition event `C (Time.prev time) with
-      | None ->
-          Some (Time.origin, origin)
-      | Some (_time, o) ->
-          Some (time, o)
+      | None -> Some (Time.origin, origin)
+      | Some (_time, o) -> Some (time, o)
   in
   let push _time _occ = None in
   make ~signal_type ~event ~definition ~push
@@ -315,8 +294,8 @@ let fix (type t) signal_type ~fix_f =
   let (event', value) = fix_f event in
   let module Event' = (val !event' : Sig with type t = t) in
   let module Event = (val !event : Sig with type t = t) in
-  Event'.production := !Event.production ;
-  event := !event' ;
+  Event'.production := !Event.production;
+  event := !event';
   (event, value)
 
 type discrete

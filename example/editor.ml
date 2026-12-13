@@ -30,38 +30,26 @@ let insert s = function (ltext, rtext) -> (ltext ^ s, rtext)
 
 let action user previous_text =
   match user with
-  | Left n ->
-      left n previous_text
-  | Right n ->
-      right n previous_text
-  | Del n ->
-      del n previous_text
-  | Insert s ->
-      insert s previous_text
-  | Nothing ->
-      previous_text
+  | Left n -> left n previous_text
+  | Right n -> right n previous_text
+  | Del n -> del n previous_text
+  | Insert s -> insert s previous_text
+  | Nothing -> previous_text
 
 let f_pr_text = function
-  | (ltext, rtext) ->
-      Printf.printf "text %s|%s\n" ltext rtext
+  | (ltext, rtext) -> Printf.printf "text %s|%s\n" ltext rtext
 
 let f_pr_ptext = function
-  | (ltext, rtext) ->
-      Printf.printf "previous_text %s|%s\n" ltext rtext
+  | (ltext, rtext) -> Printf.printf "previous_text %s|%s\n" ltext rtext
 
 let f_pr_user ac =
   let s =
     match ac with
-    | Left n ->
-        "Left " ^ string_of_int n
-    | Right n ->
-        "Right " ^ string_of_int n
-    | Del n ->
-        "Del " ^ string_of_int n
-    | Insert l ->
-        "Insert " ^ l
-    | Nothing ->
-        ""
+    | Left n -> "Left " ^ string_of_int n
+    | Right n -> "Right " ^ string_of_int n
+    | Del n -> "Del " ^ string_of_int n
+    | Insert l -> "Insert " ^ l
+    | Nothing -> ""
   in
   Printf.printf "ac : %s\n" s
 
@@ -85,9 +73,9 @@ let (text, previous_text) =
         previous_text ))
 
 let empty_all () =
-  Bttfrp.empty text ;
-  Bttfrp.empty previous_text ;
-  Bttfrp.empty user ;
+  Bttfrp.empty text;
+  Bttfrp.empty previous_text;
+  Bttfrp.empty user;
   Bttfrp.empty user_continuous
 
 let time t = Time.of_int t

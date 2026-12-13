@@ -1,5 +1,3 @@
 (test
  (name main)
- (libraries alcotest
-            bttfrp
-            editor))
+ (libraries alcotest bttfrp editor))
