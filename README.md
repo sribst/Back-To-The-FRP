@@ -7,13 +7,16 @@ An *event* is a value that evolves over time. Time is a non-negative integer
 (`Bttfrp.Time`), starting at `origin = 0`. There are two kinds of events:
 
 - **discrete** events, which occur at isolated instants (`Discrete.create`,
-  `Discrete.map`, `Discrete.map2`);
+  `Discrete.map`, `Discrete.map2`, `Discrete.merge`, `Discrete.filter`,
+  `Discrete.switch`);
 - **continuous** events, which hold a value over intervals of time
   (`Continuous.create`, `Continuous.map`, `Continuous.map2`,
   `Continuous.complete`, `Continuous.complete_default`,
-  `Continuous.previous`, `Continuous.fix`).
+  `Continuous.previous`, `Continuous.fix`, `Continuous.constant`,
+  `Continuous.merge`, `Continuous.filter`, `Continuous.switch`).
 
-Primitive events are fed with `Bttfrp.refine` and read with `Bttfrp.observe`;
+Primitive events are fed with `Bttfrp.refine` and read with `Bttfrp.observe`
+(or `Bttfrp.observe_opt` for a non-raising read);
 derived events are built from them with the combinators above. Recursive
 feedback loops (an editor whose text depends on its previous text) are
 expressed with `Continuous.fix`.

@@ -391,6 +391,134 @@ let test_constant_continuous () =
         Alcotest.(check bool) "raises Not_primitive" true raised);
   ]
 
+let test_merge_discrete () =
+  let create_event () =
+    let refined_event = Bttfrp.Discrete.create () in
+    let maped_event = Bttfrp.Discrete.map ~f:(fun x -> x + 1) refined_event in
+    let observed_event = Bttfrp.Discrete.merge refined_event maped_event in
+    (refined_event, observed_event)
+  in
+  let event_name = "merge discrete" in
+  let time_occ_list = [ (0, 0); (2, 2); (4, 4) ] in
+  let tested_time_list = [ 0; 2; 4 ] in
+  let expected_list = [ 0; 2; 4 ] in
+  let expected_interval_list =
+    [
+      [ (0, true); (1, false) ];
+      [ (0, true); (1, false); (2, true); (3, false) ];
+      [ (0, true); (1, false); (2, true); (3, false); (4, true); (5, false) ];
+    ]
+  in
+  check_both_test_case
+    ~create_event
+    ~event_name
+    ~time_occ_list
+    ~tested_time_list
+    ~expected_list
+    ~expected_interval_list
+    ()
+
+let test_filter_discrete () =
+  let refined_event = Bttfrp.Discrete.create () in
+  let observed =
+    Bttfrp.Discrete.filter ~f:(fun x -> x mod 2 = 0) refined_event
+  in
+  List.iter
+    (fun (t, v) -> Bttfrp.refine refined_event (Bttfrp.Time.of_int t) v)
+    [ (0, 0); (1, 1); (2, 2); (3, 3); (4, 4) ];
+  let obs t =
+    Bttfrp.observe_opt ~produce:false observed (Bttfrp.Time.of_int t)
+  in
+  [
+    Test.test_observed_list
+      ~case_name:"filter values"
+      ~given_list:[ obs 0; obs 1; obs 2; obs 3; obs 4 ]
+      ~expected_list:[ Some 0; None; Some 2; None; Some 4 ]
+      ~occ_encoding:Alcotest.(option int);
+  ]
+
+let test_observe_opt () =
+  let event = Bttfrp.Discrete.create () in
+  Bttfrp.refine event (Bttfrp.Time.of_int 0) 7;
+  let obs t = Bttfrp.observe_opt ~produce:false event (Bttfrp.Time.of_int t) in
+  [
+    Test.test_observed_list
+      ~case_name:"observe_opt"
+      ~given_list:[ obs 0; obs 5 ]
+      ~expected_list:[ Some 7; None ]
+      ~occ_encoding:Alcotest.(option int);
+  ]
+
+let test_merge_continuous () =
+  let e1 = Bttfrp.Continuous.create () in
+  let e2 = Bttfrp.Continuous.create () in
+  let merged = Bttfrp.Continuous.merge e1 e2 in
+  Bttfrp.refine e1 (Bttfrp.Time.of_int 0) 1;
+  Bttfrp.refine e2 (Bttfrp.Time.of_int 2) 2;
+  let obs t = Bttfrp.observe ~produce:false merged (Bttfrp.Time.of_int t) in
+  [
+    Test.test_observed_list
+      ~case_name:"merge continuous"
+      ~given_list:[ obs 0; obs 1; obs 2; obs 3 ]
+      ~expected_list:[ 1; 1; 2; 2 ]
+      ~occ_encoding:Alcotest.int;
+  ]
+
+let test_filter_continuous () =
+  let refined_event = Bttfrp.Continuous.create () in
+  let observed = Bttfrp.Continuous.filter ~f:(fun x -> x >= 2) refined_event in
+  List.iter
+    (fun (t, v) -> Bttfrp.refine refined_event (Bttfrp.Time.of_int t) v)
+    [ (0, 1); (2, 2); (4, 3) ];
+  let obs t =
+    Bttfrp.observe_opt ~produce:false observed (Bttfrp.Time.of_int t)
+  in
+  [
+    Test.test_observed_list
+      ~case_name:"filter continuous"
+      ~given_list:[ obs 0; obs 1; obs 2; obs 3; obs 4; obs 5 ]
+      ~expected_list:[ None; None; Some 2; Some 2; Some 3; Some 3 ]
+      ~occ_encoding:Alcotest.(option int);
+  ]
+
+let test_switch_discrete () =
+  let outer = Bttfrp.Discrete.create () in
+  let inner1 = Bttfrp.Discrete.create () in
+  let inner2 = Bttfrp.Discrete.create () in
+  let switched = Bttfrp.Discrete.switch outer in
+  Bttfrp.refine outer (Bttfrp.Time.of_int 0) inner1;
+  Bttfrp.refine inner1 (Bttfrp.Time.of_int 1) 10;
+  Bttfrp.refine outer (Bttfrp.Time.of_int 2) inner2;
+  Bttfrp.refine inner2 (Bttfrp.Time.of_int 3) 20;
+  let obs t =
+    Bttfrp.observe_opt ~produce:false switched (Bttfrp.Time.of_int t)
+  in
+  [
+    Test.test_observed_list
+      ~case_name:"switch discrete"
+      ~given_list:[ obs 0; obs 1; obs 2; obs 3 ]
+      ~expected_list:[ None; Some 10; None; Some 20 ]
+      ~occ_encoding:Alcotest.(option int);
+  ]
+
+let test_switch_continuous () =
+  let outer = Bttfrp.Discrete.create () in
+  let inner1 = Bttfrp.Continuous.create () in
+  let inner2 = Bttfrp.Continuous.create () in
+  let switched = Bttfrp.Continuous.switch outer in
+  Bttfrp.refine inner1 (Bttfrp.Time.of_int 0) 1;
+  Bttfrp.refine outer (Bttfrp.Time.of_int 0) inner1;
+  Bttfrp.refine inner2 (Bttfrp.Time.of_int 3) 7;
+  Bttfrp.refine outer (Bttfrp.Time.of_int 2) inner2;
+  let obs t = Bttfrp.observe ~produce:false switched (Bttfrp.Time.of_int t) in
+  [
+    Test.test_observed_list
+      ~case_name:"switch continuous"
+      ~given_list:[ obs 1; obs 3; obs 5 ]
+      ~expected_list:[ 1; 7; 7 ]
+      ~occ_encoding:Alcotest.int;
+  ]
+
 let tests =
   [
     ("discrete primitive", test_primitive_discrete ());
@@ -402,4 +530,11 @@ let tests =
     ("continuous complete", test_complete ());
     ("continuous fix", test_fix_continuous ());
     ("continuous constant", test_constant_continuous ());
+    ("discrete merge", test_merge_discrete ());
+    ("discrete filter", test_filter_discrete ());
+    ("observe_opt", test_observe_opt ());
+    ("continuous merge", test_merge_continuous ());
+    ("continuous filter", test_filter_continuous ());
+    ("discrete switch", test_switch_discrete ());
+    ("continuous switch", test_switch_continuous ());
   ]

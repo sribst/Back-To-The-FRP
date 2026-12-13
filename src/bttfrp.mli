@@ -83,6 +83,20 @@ module Discrete : sig
     (discrete, 'a) event ->
     (discrete, 'b) event ->
     (discrete, 'c) event
+
+  (** [merge e1 e2] is the discrete event that occurs with the value of [e1]
+      when [e1] occurs, otherwise with the value of [e2]. *)
+  val merge :
+    (discrete, 'a) event -> (discrete, 'a) event -> (discrete, 'a) event
+
+  (** [filter ~f e] is the discrete event that occurs with [v] only when [e]
+      occurs with [v] and [f v] is [true]. *)
+  val filter : f:('a -> bool) -> (discrete, 'a) event -> (discrete, 'a) event
+
+  (** [switch outer] follows the inner event carried by the latest occurrence of
+      the event-of-events [outer]: it occurs whenever the current inner event
+      occurs. *)
+  val switch : (discrete, (discrete, 'a) event) event -> (discrete, 'a) event
 end
 
 module Continuous : sig
@@ -126,6 +140,21 @@ module Continuous : sig
   (** [constant v] is the continuous event that holds [v] at every instant, from
       {!Time.origin} onward. *)
   val constant : 'a -> (continuous, 'a) event
+
+  (** [merge e1 e2] is the continuous event holding the value of whichever input
+      changed last. *)
+  val merge :
+    (continuous, 'a) event -> (continuous, 'a) event -> (continuous, 'a) event
+
+  (** [filter ~f e] is the continuous event holding [v] exactly where [e] holds
+      [v] and [f v] is [true]; it has no value where [f] fails. *)
+  val filter :
+    f:('a -> bool) -> (continuous, 'a) event -> (continuous, 'a) event
+
+  (** [switch outer] follows the inner event carried by the latest value of the
+      event-of-events [outer]: it holds the current inner event's value. *)
+  val switch :
+    (discrete, (continuous, 'a) event) event -> (continuous, 'a) event
 end
 
 (** [refine e t v] sets the primitive event [e] to [v] at instant [t] and
@@ -143,6 +172,12 @@ val refine : ('t, 'a) event -> Time.t -> 'a -> unit
     @raise Before_origin if [t] is before {!Time.origin}.
     @raise Not_found if [e] has no value at [t]. *)
 val observe : ?produce:bool -> ('t, 'a) event -> Time.t -> 'a
+
+(** [observe_opt e t] is [Some v] if [e] has value [v] at instant [t], and
+    [None] if it has none.
+
+    @raise Before_origin if [t] is before {!Time.origin}. *)
+val observe_opt : ?produce:bool -> ('t, 'a) event -> Time.t -> 'a option
 
 (** [empty e] forgets all cached occurrences and validity intervals of [e]. *)
 val empty : ('t, 'a) event -> unit

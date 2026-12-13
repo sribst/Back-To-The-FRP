@@ -32,6 +32,19 @@ module Discrete : sig
     (discrete, 'a) event ->
     (discrete, 'b) event ->
     (discrete, 'c) event
+
+  (** [merge e1 e2] occurs with the value of [e1] when [e1] occurs, otherwise
+      with the value of [e2]. *)
+  val merge :
+    (discrete, 'a) event -> (discrete, 'a) event -> (discrete, 'a) event
+
+  (** [filter ~f e] occurs with [v] only when [e] occurs with [v] and [f v] is
+      [true]. *)
+  val filter : f:('a -> bool) -> (discrete, 'a) event -> (discrete, 'a) event
+
+  (** [switch outer] follows the current inner event of the event-of-events
+      [outer]. *)
+  val switch : (discrete, (discrete, 'a) event) event -> (discrete, 'a) event
 end
 
 module Continuous : sig
@@ -66,6 +79,19 @@ module Continuous : sig
 
   (** [constant v] is the continuous event that holds [v] at every instant. *)
   val constant : 'a -> (continuous, 'a) event
+
+  (** [merge e1 e2] holds the value of whichever input changed last. *)
+  val merge :
+    (continuous, 'a) event -> (continuous, 'a) event -> (continuous, 'a) event
+
+  (** [filter ~f e] holds [v] where [e] holds [v] and [f v] is [true]. *)
+  val filter :
+    f:('a -> bool) -> (continuous, 'a) event -> (continuous, 'a) event
+
+  (** [switch outer] follows the current inner event of the event-of-events
+      [outer]. *)
+  val switch :
+    (discrete, (continuous, 'a) event) event -> (continuous, 'a) event
 end
 
 (** Set a primitive event to a value at an instant.
@@ -79,6 +105,11 @@ val refine : ('t, 'a) event -> Time.t -> 'a -> unit
     @raise Before_origin if the instant is before {!Time.origin}.
     @raise Not_found if the event has no value at that instant. *)
 val observe : ?produce:bool -> ('t, 'a) event -> Time.t -> 'a
+
+(** [observe_opt e t] is [Some v] if [e] has value [v] at [t], [None] otherwise.
+
+    @raise Before_origin if the instant is before {!Time.origin}. *)
+val observe_opt : ?produce:bool -> ('t, 'a) event -> Time.t -> 'a option
 
 (** Forget all cached occurrences and validity intervals of the event. *)
 val empty : ('t, 'a) event -> unit
