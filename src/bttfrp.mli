@@ -1,70 +1,141 @@
+(** Functional reactive programming over a discrete logical time.
+
+    An {{!event} event} is a value that evolves over {{!Time.t} logical time}. A
+    {!discrete} event occurs at isolated instants, while a {!continuous} event
+    holds a value over intervals of time.
+
+    Primitive events are created with {!Discrete.create} or
+    {!Continuous.create}, fed with {!refine} and read with {!observe}. Derived
+    events are built from them with {!Discrete.map}, {!Continuous.map},
+    {!Continuous.map2}, {!Continuous.complete}, {!Continuous.complete_default},
+    {!Continuous.previous} and {!Continuous.fix}. *)
+
 module Time : sig
+  (** Logical time: a non-negative integer instant. The first valid instant is
+      {!origin}. *)
+
+  (** An instant on the logical timeline. *)
   type time
 
+  (** Alias for {!time}. *)
   type t = time
 
+  (** The first instant, {!val:origin} = 0. *)
   val origin : time
 
+  (** [next t] is the instant immediately after [t]. *)
   val next : time -> time
 
+  (** [prev t] is the instant immediately before [t]. *)
   val prev : time -> time
 
+  (** Equality on instants. *)
   val ( = ) : time -> time -> bool
 
+  (** [before_origin t] is [true] iff [t] lies before {!origin}, i.e. is not a
+      valid instant. *)
   val before_origin : time -> bool
 
+  (** [of_string s] parses an integer into an instant. *)
   val of_string : string -> time
 
+  (** [to_string t] renders an instant as a decimal integer. *)
   val to_string : time -> string
 
+  (** [of_int i] is the instant [i]. *)
   val of_int : int -> time
 
+  (** [to_int t] is the integer representation of [t]. *)
   val to_int : time -> int
 end
 
+(** A reactive value of type ['a] indexed by {{!Time.t} time}. The phantom type
+    ['t] is either {!discrete} or {!continuous} and describes how the event
+    evolves: a discrete event occurs at isolated instants, a continuous event
+    holds its value over intervals of time. *)
 type ('t, 'a) event
 
+(** Phantom type of events that occur at isolated instants. *)
 type discrete
 
+(** Phantom type of events that hold a value over intervals of time. *)
 type continuous
 
 module Discrete : sig
+  (** [create ()] is a fresh primitive discrete event with no occurrence yet. *)
   val create : unit -> (discrete, 'a) event
 
+  (** [map ~f e] is the discrete event that occurs with [f v] whenever [e]
+      occurs with [v]. *)
   val map : f:('a -> 'b) -> (discrete, 'a) event -> (discrete, 'b) event
 end
 
 module Continuous : sig
+  (** [create ()] is a fresh primitive continuous event with no valid interval
+      yet. *)
   val create : unit -> (continuous, 'a) event
 
+  (** [map ~f e] is the continuous event holding [f v] exactly where [e] holds
+      [v]. *)
   val map : f:('a -> 'b) -> (continuous, 'a) event -> (continuous, 'b) event
 
+  (** [map2 ~f e1 e2] is the continuous event holding [f v1 v2] where [e1] holds
+      [v1] and [e2] holds [v2]. *)
   val map2 :
     f:('a -> 'b -> 'c) ->
     (continuous, 'a) event ->
     (continuous, 'b) event ->
     (continuous, 'c) event
 
+  (** [complete e] lifts the discrete event [e] to a continuous one that holds
+      the last emitted value after each occurrence. *)
   val complete : (discrete, 'a) event -> (continuous, 'a) event
 
+  (** [complete_default ~default e] is like {!complete}, but holds [default]
+      from {!Time.origin} until the first occurrence of [e]. *)
   val complete_default :
     default:'a -> (discrete, 'a) event -> (continuous, 'a) event
 
+  (** [previous ~origin e] is the continuous event whose value at time [t] is
+      the value of [e] at [t - 1], and [origin] at {!Time.origin}. *)
   val previous : origin:'a -> (continuous, 'a) event -> (continuous, 'a) event
 
+  (** [fix ~fix_f] defines a continuous event recursively: [fix_f] receives the
+      event being defined and returns the event it is equal to, together with an
+      auxiliary value. Useful for feedback loops, e.g. a text that depends on
+      its own previous value. *)
   val fix :
     fix_f:((continuous, 'a) event -> (continuous, 'a) event * 'b) ->
     (continuous, 'a) event * 'b
 end
 
+(** [refine e t v] sets the primitive event [e] to [v] at instant [t] and
+    propagates the change to derived events.
+
+    @raise Before_origin if [t] is before {!Time.origin}.
+    @raise Not_primitive if [e] is a derived event. *)
 val refine : ('t, 'a) event -> Time.t -> 'a -> unit
 
+(** [observe e t] is the value of [e] at instant [t].
+
+    With [~produce:true] (the default) the value is recomputed and propagated to
+    dependent events; with [~produce:false] only the cached value is read.
+
+    @raise Before_origin if [t] is before {!Time.origin}.
+    @raise Not_found if [e] has no value at [t]. *)
 val observe : ?produce:bool -> ('t, 'a) event -> Time.t -> 'a
 
+(** [empty e] forgets all cached occurrences and validity intervals of [e]. *)
 val empty : ('t, 'a) event -> unit
 
+(** [print_value e pp name] prints the cached occurrences of [e] using [pp] to
+    render values. Debugging helper. *)
 val print_value : ('t, 'a) event -> ('a -> string) -> string -> unit
 
+(** [print_time e name] prints the validity intervals of [e]. Debugging helper.
+*)
 val print_time : ('t, 'a) event -> string -> unit
 
+(** [get_interval_list e] is the list of [(time, is_valid)] bindings of the
+    validity interval map of [e]. Debugging helper. *)
 val get_interval_list : ('t, 'a) event -> (int * bool) list
