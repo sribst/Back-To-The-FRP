@@ -222,3 +222,25 @@ val print_time : ('t, 'a) event -> string -> unit
 (** [get_interval_list e] is the list of [(time, is_valid)] bindings of the
     validity interval map of [e]. Debugging helper. *)
 val get_interval_list : ('t, 'a) event -> (int * bool) list
+
+(** {2 Observable window and denotational semantics}
+
+    Denotationally, an event [e] denotes a partial function from
+    {{!Time.t} time} to values: [observe e t] is [e]'s value at [t], and is
+    undefined ([Not_found] / [None]) when [t] has no value or lies outside the
+    observable window. Derived events denote composed functions, e.g.
+    [[map ~f e]] = [f] composed with [[e]].
+
+    [set_observable_window lo hi] restricts this domain to [[lo, hi]]: queries
+    outside the window are undefined, and primitive values refined outside it
+    are pruned, so the stored input is the minimum needed to answer queries
+    inside the window. *)
+
+(** [set_observable_window lo hi] restricts observation to [[lo, hi]].
+
+    @raise Invalid_argument if [lo < 0] or [hi < lo]. *)
+val set_observable_window : int -> int -> unit
+
+(** [observable_window ()] is the current window [[lo, hi]] (default
+    [[0, max_int]]). *)
+val observable_window : unit -> int * int
