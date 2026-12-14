@@ -1,0 +1,48 @@
+name: Release
+
+on:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Update apt package index
+        run: sudo apt-get update
+      - uses: ocaml/setup-ocaml@v3
+        with:
+          ocaml-compiler: "5.5"
+      - name: Install dependencies
+        run: |
+          eval $(opam env)
+          opam install . --deps-only --with-test --with-doc -y
+          opam install -y ocamlformat
+      - name: Stamp version from the git tag
+        run: |
+          eval $(opam env)
+          VERSION="${GITHUB_REF_NAME#v}"
+          sed -i "s/^opam-version:/version: \"$VERSION\"\nopam-version:/" bttfrp.opam
+          opam lint bttfrp.opam
+      - name: Build, test, check formatting, build docs
+        run: |
+          eval $(opam env)
+          dune build
+          dune runtest --force
+          dune build @fmt
+          dune build @doc
+      # Requires the OPAM_PUBLISH_TOKEN secret: a GitHub token of an
+      # ocaml/opam-repository maintainer account. opam publish opens a PR
+      # on ocaml/opam-repository with the package sources.
+      - name: Publish to the opam repository
+        env:
+          OPAM_PUBLISH_TOKEN: ${{ secrets.OPAM_PUBLISH_TOKEN }}
+        run: |
+          eval $(opam env)
+          opam publish submit . --token "$OPAM_PUBLISH_TOKEN"
