@@ -66,6 +66,13 @@ example/   the editor library and its interactive bash front-end
 test/      alcotest suites: basic FRP semantics (test/basic.ml) and editor scenarios (test/test_editor.ml)
 ```
 
+## Driving time
+
+The library is purely logical-time and pull-based: it never spawns threads.
+Advance time yourself — `Bttfrp.Driver.ticker ()` gives you a tick event plus a
+`tick ()` function to call from your own event loop, Lwt timer, or test script
+(`refine_all` replays a whole scripted scenario at once).
+
 ## Implementation notes
 
 The library is pull-based: primitive events keep the history of their

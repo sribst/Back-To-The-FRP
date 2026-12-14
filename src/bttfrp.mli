@@ -222,3 +222,12 @@ val print_time : ('t, 'a) event -> string -> unit
 (** [get_interval_list e] is the list of [(time, is_valid)] bindings of the
     validity interval map of [e]. Debugging helper. *)
 val get_interval_list : ('t, 'a) event -> (int * bool) list
+
+module Driver : sig
+  (** Explicit tick driver: the caller advances logical time (e.g. from an Lwt
+      timer or any event loop); the library spawns no threads. *)
+
+  (** [ticker ()] returns [(ticks, tick)]: [ticks] occurs with 0, 1, 2, ... each
+      time [tick ()] is called. *)
+  val ticker : unit -> (discrete, int) event * (unit -> unit)
+end

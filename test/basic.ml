@@ -588,6 +588,20 @@ let test_fix_discrete () =
       ~occ_encoding:Alcotest.(option int);
   ]
 
+let test_ticker () =
+  let (ticks, tick) = Bttfrp.Driver.ticker () in
+  tick ();
+  tick ();
+  tick ();
+  let obs t = Bttfrp.observe_opt ~produce:false ticks (Bttfrp.Time.of_int t) in
+  [
+    Test.test_observed_list
+      ~case_name:"explicit ticker"
+      ~given_list:[ obs 0; obs 1; obs 2; obs 3 ]
+      ~expected_list:[ Some 0; Some 1; Some 2; None ]
+      ~occ_encoding:Alcotest.(option int);
+  ]
+
 let tests =
   [
     ("discrete primitive", test_primitive_discrete ());
@@ -610,4 +624,5 @@ let tests =
     ("past values re-derived", test_rederive_past_values ());
     ("driver refine_all/observe_all", test_driver ());
     ("discrete fix", test_fix_discrete ());
+    ("explicit ticker", test_ticker ());
   ]
