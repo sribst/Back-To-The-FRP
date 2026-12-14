@@ -1,19 +1,30 @@
 (** Implementation of the event model.
 
-    Each event is a first-class module stored in a reference. It carries an
-    occurrence {!Cache.t}, a validity {!Interval.t} and the list of derived
-    events ({!production}) that are notified when it is refined or observed.
+    Each event is a first-class module stored in a reference (the ref exists
+    only so that [fix] can tie the recursive knot). The per-event mutable
+    value-history — the occurrence {!Cache.t} and the validity {!Interval.t} —
+    is bundled in a single {!st} cell, so an event has exactly one mutable state
+    cell plus its (immutable) derivation and its production list.
 
     Primitive events keep the full history of their occurrences. Derived events
     store only their latest value: on [observe] the value is re-derived from the
-    derivation, memoized per query ({!observe_memo}) so each event is computed
-    at most once per observation — bounded memory, no recomputation.
+    derivation, memoized per query (the memo table is created fresh by each
+    top-level [observe] and threaded explicitly — no global mutable state), so
+    each event is computed at most once per observation: bounded memory, no
+    recomputation.
 
     Three signal kinds drive the lookup of a value: [`D] for an exact discrete
     occurrence, [`C] for the latest continuous value, and [`N] to fall back on
     the event's own kind. *)
 
 type signal_type = [ `C | `D | `N ]
+
+(* Memo table for one top-level [observe] call: (event uid, time) -> result. *)
+type memo = (int * int, Obj.t) Hashtbl.t
+
+(* The mutable value-history cell of an event (occurrence cache + validity
+   intervals), bundled in a single ref; the production list lives in [Sig]. *)
+type 'a st = { mutable cache : 'a Cache.t; mutable interval_time : Interval.t }
 
 module type Event = sig
   type t
@@ -22,17 +33,15 @@ module type Event = sig
 
   val primitive : bool
 
-  val definition : signal_type -> Time.t -> (Time.t * t) option
+  val state : t st ref
 
-  val cache : t Cache.t ref
+  val definition : memo -> signal_type -> Time.t -> (Time.t * t) option
 
-  val interval_time : Interval.t ref
-
-  val push : Time.t -> unit
+  val push : memo -> Time.t -> unit
 
   val refine : Time.t -> Time.t -> t -> unit
 
-  val observe : produce:bool -> Time.t -> t
+  val observe : memo -> produce:bool -> Time.t -> t
 
   val invalidate : Time.t -> unit
 end
@@ -51,10 +60,7 @@ let new_uid () =
   incr next_uid;
   !next_uid
 
-(* Memo table for one top-level [observe] call: (event uid, time) -> result.
-   Reset at each [observe], so derived events are computed at most once per
-   query without keeping any persistent per-time cache. *)
-let observe_memo : (int * int, Obj.t) Hashtbl.t = Hashtbl.create 64
+let empty_state () = { cache = Cache.empty; interval_time = Interval.empty }
 
 let create (type t) signal_type =
   ref
@@ -63,40 +69,39 @@ let create (type t) signal_type =
 
       let uid = new_uid ()
 
-      let cache = ref Cache.empty
-
-      let interval_time = ref Interval.empty
+      let state = ref (empty_state ())
 
       let production = ref []
 
       let primitive = true
 
       let rec search time = function
-        | `D -> Cache.occurence time !cache
-        | `C -> Cache.last_occurence time !cache
+        | `D -> Cache.occurence time !state.cache
+        | `C -> Cache.last_occurence time !state.cache
         | _ -> search time signal_type
 
-      let definition search_signal_type time = search time search_signal_type
+      let definition _memo search_signal_type time =
+        search time search_signal_type
 
       let invalidate_production time =
         List.iter (fun (module E : Event) -> E.invalidate time) !production
 
       let refine time _time' occurence =
-        cache := Cache.add !cache time occurence;
+        !state.cache <- Cache.add !state.cache time occurence;
         invalidate_production time
 
-      let push _ = ()
+      let push _memo _ = ()
 
       let invalidate _ = ()
 
-      let propagate time =
-        List.iter (fun (module E : Event) -> E.push time) !production
+      let propagate memo time =
+        List.iter (fun (module E : Event) -> E.push memo time) !production
 
-      let observe ~produce time =
-        match definition signal_type time with
+      let observe memo ~produce time =
+        match definition memo signal_type time with
         | None -> raise Not_found
         | Some (def_time, occurence) ->
-            if produce then propagate def_time;
+            if produce then propagate memo def_time;
             occurence
     end : Sig
       with type t = t)
@@ -111,63 +116,62 @@ let make (type t t') ~signal_type ~event ~definition:new_definition
 
         let uid = new_uid ()
 
-        let cache = ref Cache.empty
-
-        let interval_time = ref Interval.empty
+        let state = ref (empty_state ())
 
         let production = ref []
 
         let primitive = false
 
         let refine time1 time2 occ =
-          cache := Cache.add Cache.empty time1 occ;
-          interval_time := Interval.validate !interval_time time1 time2
+          !state.cache <- Cache.add Cache.empty time1 occ;
+          !state.interval_time <-
+            Interval.validate !state.interval_time time1 time2
 
-        let definition _search_signal_type time =
+        let definition memo _search_signal_type time =
           if Time.before_origin time then None
           else
             let key = (uid, Time.to_int time) in
-            match Hashtbl.find_opt observe_memo key with
+            match Hashtbl.find_opt memo key with
             | Some res -> (Obj.magic res : (Time.t * t') option)
             | None ->
                 let res =
-                  match new_definition time with
+                  match new_definition memo time with
                   | None -> None
                   | Some (def_time, occ) as time_occ ->
                       refine def_time time occ;
                       time_occ
                 in
-                Hashtbl.replace observe_memo key (Obj.magic res);
+                Hashtbl.replace memo key (Obj.magic res);
                 res
 
         let invalidate_production time =
           List.iter (fun (module E : Event) -> E.invalidate time) !production
 
         let invalidate time =
-          if not (Interval.already_invalidate !interval_time time) then (
-            interval_time := Interval.invalidate !interval_time time;
+          if not (Interval.already_invalidate !state.interval_time time) then (
+            !state.interval_time <-
+              Interval.invalidate !state.interval_time time;
             invalidate_production time)
 
-        let propagate time =
-          let aux (module E : Event) = E.push time in
-          List.iter aux !production
+        let propagate memo time =
+          List.iter (fun (module E : Event) -> E.push memo time) !production
 
-        let push time =
-          match Event.definition `N time with
+        let push memo time =
+          match Event.definition memo `N time with
           | None -> invalidate time
           | Some (_def_time, occurence) -> (
               match new_push time occurence with
               | None -> invalidate time
               | Some (push_time, push_occ) ->
                   refine push_time push_time push_occ;
-                  propagate push_time)
+                  propagate memo push_time)
 
-        let observe ~produce time =
-          let (_time, is_valid) = Interval.valid time !interval_time in
-          match definition signal_type time with
+        let observe memo ~produce time =
+          let (_time, is_valid) = Interval.valid time !state.interval_time in
+          match definition memo signal_type time with
           | None -> raise Not_found
           | Some (def_time, occurence) ->
-              if produce then propagate def_time
+              if produce then propagate memo def_time
               else if not is_valid then invalidate_production time;
               occurence
       end : Sig
@@ -187,33 +191,32 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
 
         let uid = new_uid ()
 
-        let cache = ref Cache.empty
-
-        let interval_time = ref Interval.empty
+        let state = ref (empty_state ())
 
         let production = ref []
 
         let primitive = false
 
         let refine time1 time2 occ =
-          cache := Cache.add Cache.empty time1 occ;
-          interval_time := Interval.validate !interval_time time1 time2
+          !state.cache <- Cache.add Cache.empty time1 occ;
+          !state.interval_time <-
+            Interval.validate !state.interval_time time1 time2
 
-        let definition _search_signal_type time =
+        let definition memo _search_signal_type time =
           if Time.before_origin time then None
           else
             let key = (uid, Time.to_int time) in
-            match Hashtbl.find_opt observe_memo key with
+            match Hashtbl.find_opt memo key with
             | Some res -> (Obj.magic res : (Time.t * t') option)
             | None ->
                 let res =
-                  match definition time with
+                  match definition memo time with
                   | None -> None
                   | Some (found_time, occ) as time_occ ->
                       refine found_time time occ;
                       time_occ
                 in
-                Hashtbl.replace observe_memo key (Obj.magic res);
+                Hashtbl.replace memo key (Obj.magic res);
                 res
 
         let invalidate_production time =
@@ -221,30 +224,30 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
           List.iter invalidate !production
 
         let invalidate t =
-          if not (Interval.already_invalidate !interval_time t) then (
-            interval_time := Interval.invalidate !interval_time t;
+          if not (Interval.already_invalidate !state.interval_time t) then (
+            !state.interval_time <- Interval.invalidate !state.interval_time t;
             invalidate_production t)
 
-        let propagate time =
-          let aux (module E : Event) = E.push time in
+        let propagate memo time =
+          let aux (module E : Event) = E.push memo time in
           List.iter aux !production
 
-        let push t =
-          match (Event1.definition `N t, Event2.definition `N t) with
+        let push memo t =
+          match (Event1.definition memo `N t, Event2.definition memo `N t) with
           | (None, None) -> invalidate t
           | (o1, o2) -> (
               match push o1 o2 with
               | None -> invalidate t
               | Some (t, o) ->
                   refine t t o;
-                  propagate t)
+                  propagate memo t)
 
-        let observe ~produce time =
-          let (_, is_valid) = Interval.valid time !interval_time in
-          match definition signal_type time with
+        let observe memo ~produce time =
+          let (_, is_valid) = Interval.valid time !state.interval_time in
+          match definition memo signal_type time with
           | None -> raise Not_found
           | Some (def_time, occurence) ->
-              if produce then propagate def_time
+              if produce then propagate memo def_time
               else if not is_valid then invalidate_production def_time;
               occurence
       end : Sig
@@ -255,13 +258,13 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
   Event2.production := (module New_Event) :: !Event2.production;
   new_event
 
-let event_definition (type t) event =
+let event_definition (type t) memo event signal_type time =
   let module Event = (val !event : Sig with type t = t) in
-  Event.definition
+  Event.definition memo signal_type time
 
 let map signal_type ~f event =
-  let definition time =
-    match event_definition event `C time with
+  let definition memo time =
+    match event_definition memo event `C time with
     | None -> None
     | Some (def_time, occ) -> Some (def_time, f occ)
   in
@@ -269,10 +272,10 @@ let map signal_type ~f event =
   make ~signal_type ~event ~definition ~push
 
 let map2 signal_type ~f event1 event2 =
-  let definition time =
+  let definition memo time =
     match
-      ( event_definition event1 signal_type time,
-        event_definition event2 signal_type time )
+      ( event_definition memo event1 signal_type time,
+        event_definition memo event2 signal_type time )
     with
     | (None, _) | (_, None) -> None
     | (Some (found_time1, occ1), Some (found_time2, occ2)) ->
@@ -287,10 +290,10 @@ let map2 signal_type ~f event1 event2 =
   make2 ~signal_type ~event1 ~event2 ~definition ~push
 
 let merge signal_type event1 event2 =
-  let definition time =
+  let definition memo time =
     match
-      ( event_definition event1 signal_type time,
-        event_definition event2 signal_type time )
+      ( event_definition memo event1 signal_type time,
+        event_definition memo event2 signal_type time )
     with
     | (Some (time1, occ1), Some (time2, occ2)) ->
         if Time.to_int time2 > Time.to_int time1 then Some (time2, occ2)
@@ -309,8 +312,8 @@ let merge signal_type event1 event2 =
   make2 ~signal_type ~event1 ~event2 ~definition ~push
 
 let filter signal_type ~f event =
-  let definition time =
-    match event_definition event signal_type time with
+  let definition memo time =
+    match event_definition memo event signal_type time with
     | Some (_, occ) as occ' -> if f occ then occ' else None
     | None -> None
   in
@@ -318,13 +321,13 @@ let filter signal_type ~f event =
   make ~signal_type ~event ~definition ~push
 
 let complete signal_type event =
-  let definition time = event_definition event `C time in
+  let definition memo time = event_definition memo event `C time in
   let push time occ = Some (time, occ) in
   make ~signal_type ~event ~definition ~push
 
 let complete_default signal_type ~default event =
-  let definition time =
-    match event_definition event `C time with
+  let definition memo time =
+    match event_definition memo event `C time with
     | None -> Some (Time.origin, default)
     | Some (def_time, occ) ->
         if def_time = time then Some (def_time, occ)
@@ -334,10 +337,10 @@ let complete_default signal_type ~default event =
   make ~signal_type ~event ~definition ~push
 
 let previous signal_type ~origin event =
-  let definition time =
+  let definition memo time =
     if Time.before_origin (Time.prev time) then Some (Time.origin, origin)
     else
-      match event_definition event signal_type (Time.prev time) with
+      match event_definition memo event signal_type (Time.prev time) with
       | None -> Some (Time.origin, origin)
       | Some (_time, o) -> Some (time, o)
   in
@@ -359,11 +362,11 @@ type continuous
 
 let switch (type s a) signal_type (outer : (discrete, (s, a) event) event) :
     (s, a) event =
-  let definition time =
-    match event_definition outer `C time with
+  let definition memo time =
+    match event_definition memo outer `C time with
     | None -> None
     | Some (switch_time, inner) -> (
-        match event_definition inner signal_type time with
+        match event_definition memo inner signal_type time with
         | Some (def_time, occ) -> Some (max switch_time def_time, occ)
         | None -> None)
   in
@@ -424,16 +427,17 @@ let refine (type t) event time occurence =
 
 let observe (type t) ?(produce = true) event time =
   if Time.before_origin time then raise Before_origin
-  else (
-    Hashtbl.reset observe_memo;
+  else
+    let memo = Hashtbl.create 64 in
     let module E = (val !event : Sig with type t = t) in
-    E.observe ~produce time)
+    E.observe memo ~produce time
 
 let observe_opt (type t) ?(produce = true) event time =
   if Time.before_origin time then raise Before_origin
   else
+    let memo = Hashtbl.create 64 in
     let module E = (val !event : Sig with type t = t) in
-    try Some (E.observe ~produce time) with Not_found -> None
+    try Some (E.observe memo ~produce time) with Not_found -> None
 
 let refine_all (type t) event inputs =
   List.iter
@@ -445,20 +449,20 @@ let observe_all (type t) ?(produce = true) event times =
 
 let empty (type t) event =
   let module E = (val !event : Sig with type t = t) in
-  let _ = E.cache := Cache.empty in
-  E.interval_time := Interval.empty
+  !E.state.cache <- Cache.empty;
+  !E.state.interval_time <- Interval.empty
 
 (** {2 Debugging} *)
 
 let print_value (type t) event fct =
   let module Sig = (val !event : Sig with type t = t) in
-  Cache.print !Sig.cache fct
+  Cache.print !Sig.state.cache fct
 
 let print_time (type t) event =
   let module Sig = (val !event : Sig with type t = t) in
-  Interval.print !Sig.interval_time
+  Interval.print !Sig.state.interval_time
 
 let get_interval_list (type t) event =
   let module Sig = (val !event : Sig with type t = t) in
   let to_list time is_valid acc = (Time.to_int time, is_valid) :: acc in
-  Interval.fold to_list !Sig.interval_time []
+  Interval.fold to_list !Sig.state.interval_time []
