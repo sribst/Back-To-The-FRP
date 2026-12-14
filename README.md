@@ -8,7 +8,7 @@ An *event* is a value that evolves over time. Time is a non-negative integer
 
 - **discrete** events, which occur at isolated instants (`Discrete.create`,
   `Discrete.map`, `Discrete.map2`, `Discrete.merge`, `Discrete.filter`,
-  `Discrete.switch`);
+  `Discrete.switch`, `Discrete.previous`, `Discrete.fix`);
 - **continuous** events, which hold a value over intervals of time
   (`Continuous.create`, `Continuous.map`, `Continuous.map2`,
   `Continuous.complete`, `Continuous.complete_default`,

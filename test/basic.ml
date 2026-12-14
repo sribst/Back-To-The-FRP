@@ -571,6 +571,23 @@ let test_driver () =
       ~occ_encoding:Alcotest.(option int);
   ]
 
+let test_fix_discrete () =
+  let (counter, _) =
+    Bttfrp.Discrete.fix ~fix_f:(fun event ->
+        let prev = Bttfrp.Discrete.previous ~origin:0 event in
+        (Bttfrp.Discrete.map ~f:(fun x -> x + 1) prev, ()))
+  in
+  let obs t =
+    Bttfrp.observe_opt ~produce:false counter (Bttfrp.Time.of_int t)
+  in
+  [
+    Test.test_observed_list
+      ~case_name:"fix discrete counter"
+      ~given_list:[ obs 0; obs 1; obs 2; obs 3; obs 4 ]
+      ~expected_list:[ Some 1; Some 2; Some 3; Some 4; Some 5 ]
+      ~occ_encoding:Alcotest.(option int);
+  ]
+
 let tests =
   [
     ("discrete primitive", test_primitive_discrete ());
@@ -592,4 +609,5 @@ let tests =
     ("diamond memoized", test_memoized_diamond ());
     ("past values re-derived", test_rederive_past_values ());
     ("driver refine_all/observe_all", test_driver ());
+    ("discrete fix", test_fix_discrete ());
   ]
