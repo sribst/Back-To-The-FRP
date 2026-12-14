@@ -6,7 +6,7 @@
 
     Primitive events keep the full history of their occurrences. Derived events
     store only their latest value: on [observe] the value is re-derived from the
-    derivation, memoized per query ({!observe_memo}) so each event is computed
+    derivation, memoized per query so each event is computed
     at most once per observation — bounded memory, no recomputation.
 
     Three signal kinds drive the lookup of a value: [`D] for an exact discrete
@@ -51,10 +51,11 @@ let new_uid () =
   incr next_uid;
   !next_uid
 
-(* Memo table for one top-level [observe] call: (event uid, time) -> result.
-   Reset at each [observe], so derived events are computed at most once per
-   query without keeping any persistent per-time cache. *)
-let observe_memo : (int * int, Obj.t) Hashtbl.t = Hashtbl.create 64
+(* Registry of per-event memo reset functions. Each derived event registers its
+   own typed memo table here; they are all reset at the start of each top-level
+   [observe] call, so derived events are computed at most once per query
+   without keeping any persistent per-time cache. *)
+let memo_registry : (unit -> unit) list ref = ref []
 
 let create (type t) signal_type =
   ref
@@ -119,6 +120,11 @@ let make (type t t') ~signal_type ~event ~definition:new_definition
 
         let primitive = false
 
+        let memo : (int, (Time.t * t') option) Hashtbl.t = Hashtbl.create 16
+
+        let () =
+          memo_registry := (fun () -> Hashtbl.reset memo) :: !memo_registry
+
         let refine time1 time2 occ =
           cache := Cache.add Cache.empty time1 occ;
           interval_time := Interval.validate !interval_time time1 time2
@@ -126,9 +132,9 @@ let make (type t t') ~signal_type ~event ~definition:new_definition
         let definition _search_signal_type time =
           if Time.before_origin time then None
           else
-            let key = (uid, Time.to_int time) in
-            match Hashtbl.find_opt observe_memo key with
-            | Some res -> (Obj.magic res : (Time.t * t') option)
+            let key = Time.to_int time in
+            match Hashtbl.find_opt memo key with
+            | Some res -> res
             | None ->
                 let res =
                   match new_definition time with
@@ -137,7 +143,7 @@ let make (type t t') ~signal_type ~event ~definition:new_definition
                       refine def_time time occ;
                       time_occ
                 in
-                Hashtbl.replace observe_memo key (Obj.magic res);
+                Hashtbl.replace memo key res;
                 res
 
         let invalidate_production time =
@@ -195,6 +201,11 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
 
         let primitive = false
 
+        let memo : (int, (Time.t * t') option) Hashtbl.t = Hashtbl.create 16
+
+        let () =
+          memo_registry := (fun () -> Hashtbl.reset memo) :: !memo_registry
+
         let refine time1 time2 occ =
           cache := Cache.add Cache.empty time1 occ;
           interval_time := Interval.validate !interval_time time1 time2
@@ -202,9 +213,9 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
         let definition _search_signal_type time =
           if Time.before_origin time then None
           else
-            let key = (uid, Time.to_int time) in
-            match Hashtbl.find_opt observe_memo key with
-            | Some res -> (Obj.magic res : (Time.t * t') option)
+            let key = Time.to_int time in
+            match Hashtbl.find_opt memo key with
+            | Some res -> res
             | None ->
                 let res =
                   match definition time with
@@ -213,7 +224,7 @@ let make2 (type t1 t2 t') ~signal_type ~event1 ~event2 ~definition ~push =
                       refine found_time time occ;
                       time_occ
                 in
-                Hashtbl.replace observe_memo key (Obj.magic res);
+                Hashtbl.replace memo key res;
                 res
 
         let invalidate_production time =
@@ -425,7 +436,7 @@ let refine (type t) event time occurence =
 let observe (type t) ?(produce = true) event time =
   if Time.before_origin time then raise Before_origin
   else (
-    Hashtbl.reset observe_memo;
+    List.iter (fun reset -> reset ()) !memo_registry;
     let module E = (val !event : Sig with type t = t) in
     E.observe ~produce time)
 
