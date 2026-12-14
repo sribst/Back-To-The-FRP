@@ -588,6 +588,21 @@ let test_fix_discrete () =
       ~occ_encoding:Alcotest.(option int);
   ]
 
+let test_observable_window () =
+  let event = Bttfrp.Continuous.create () in
+  Bttfrp.set_observable_window 2 5;
+  Bttfrp.refine_all event [ (0, 0); (2, 2); (4, 4); (6, 6) ];
+  let obs t = Bttfrp.observe_opt ~produce:false event (Bttfrp.Time.of_int t) in
+  let given = [ obs 1; obs 2; obs 3; obs 5; obs 6 ] in
+  Bttfrp.set_observable_window 0 max_int;
+  [
+    Test.test_observed_list
+      ~case_name:"observable window"
+      ~given_list:given
+      ~expected_list:[ None; Some 2; Some 2; Some 4; None ]
+      ~occ_encoding:Alcotest.(option int);
+  ]
+
 let tests =
   [
     ("discrete primitive", test_primitive_discrete ());
@@ -610,4 +625,5 @@ let tests =
     ("past values re-derived", test_rederive_past_values ());
     ("driver refine_all/observe_all", test_driver ());
     ("discrete fix", test_fix_discrete ());
+    ("observable window", test_observable_window ());
   ]

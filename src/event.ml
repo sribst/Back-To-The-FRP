@@ -416,14 +416,39 @@ exception Not_primitive
 
 exception Before_origin
 
+(* The observable window [window_lo, window_hi]: observe is only defined
+   inside it, and primitive values refined outside it are pruned, so stored
+   input is the minimum needed to answer queries in the window. *)
+let window_lo = ref 0
+
+let window_hi = ref max_int
+
+let in_window time =
+  let t = Time.to_int time in
+  !window_lo <= t && t <= !window_hi
+
+let set_observable_window lo hi =
+  if lo < 0 || hi < lo then invalid_arg "set_observable_window"
+  else (
+    window_lo := lo;
+    window_hi := hi)
+
+let observable_window () = (!window_lo, !window_hi)
+
 let refine (type t) event time occurence =
   if Time.before_origin time then raise Before_origin
+  else if not (in_window time) then () (* outside the window: not stored *)
   else
     let module E = (val !event : Sig with type t = t) in
-    if E.primitive then E.refine time time occurence else raise Not_primitive
+    if E.primitive then (
+      (* prune stored values outside the window: minimum storage *)
+      E.cache := Cache.filter (fun t _ -> in_window t) !E.cache;
+      E.refine time time occurence)
+    else raise Not_primitive
 
 let observe (type t) ?(produce = true) event time =
   if Time.before_origin time then raise Before_origin
+  else if not (in_window time) then raise Not_found
   else (
     Hashtbl.reset observe_memo;
     let module E = (val !event : Sig with type t = t) in
@@ -431,6 +456,7 @@ let observe (type t) ?(produce = true) event time =
 
 let observe_opt (type t) ?(produce = true) event time =
   if Time.before_origin time then raise Before_origin
+  else if not (in_window time) then None
   else
     let module E = (val !event : Sig with type t = t) in
     try Some (E.observe ~produce time) with Not_found -> None

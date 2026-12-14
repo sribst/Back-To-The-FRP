@@ -146,3 +146,13 @@ val print_time : ('t, 'a) event -> string -> unit
 (** Validity bindings of the event, as [(time, is_valid)] pairs. Debugging
     helper. *)
 val get_interval_list : ('t, 'a) event -> (int * bool) list
+
+(** {2 Observable window} *)
+
+(** [set_observable_window lo hi] restricts observation to [lo, hi]: [observe]
+    is undefined (Not_found / None) outside it, and primitive values refined
+    outside it are pruned from storage. *)
+val set_observable_window : int -> int -> unit
+
+(** [observable_window ()] is the current [lo, hi] window. *)
+val observable_window : unit -> int * int
