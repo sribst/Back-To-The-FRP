@@ -47,6 +47,14 @@ module Discrete : sig
   (** [switch outer] follows the current inner event of the event-of-events
       [outer]. *)
   val switch : (discrete, (discrete, 'a) event) event -> (discrete, 'a) event
+
+  (** [previous ~origin e] occurs at [t] with the value of [e] at [t - 1]. *)
+  val previous : origin:'a -> (discrete, 'a) event -> (discrete, 'a) event
+
+  (** Recursive definition of a discrete event (must be time-guarded). *)
+  val fix :
+    fix_f:((discrete, 'a) event -> (discrete, 'a) event * 'b) ->
+    (discrete, 'a) event * 'b
 end
 
 module Continuous : sig
@@ -74,7 +82,8 @@ module Continuous : sig
   (** Value of the input at the previous instant, [origin] at {!Time.origin}. *)
   val previous : origin:'a -> (continuous, 'a) event -> (continuous, 'a) event
 
-  (** Recursive definition of a continuous event. *)
+  (** Recursive definition of a continuous event (must be time-guarded, e.g.
+      through {!previous}; an unguarded self-reference diverges). *)
   val fix :
     fix_f:((continuous, 'a) event -> (continuous, 'a) event * 'b) ->
     (continuous, 'a) event * 'b

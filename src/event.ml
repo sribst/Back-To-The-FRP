@@ -337,7 +337,7 @@ let previous signal_type ~origin event =
   let definition time =
     if Time.before_origin (Time.prev time) then Some (Time.origin, origin)
     else
-      match event_definition event `C (Time.prev time) with
+      match event_definition event signal_type (Time.prev time) with
       | None -> Some (Time.origin, origin)
       | Some (_time, o) -> Some (time, o)
   in
@@ -382,6 +382,10 @@ module Discrete = struct
   let filter ~f event = filter `D ~f event
 
   let switch outer = switch `D outer
+
+  let previous ~origin event = previous `D ~origin event
+
+  let fix ~fix_f = fix `D ~fix_f
 end
 
 module Continuous = struct
