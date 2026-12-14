@@ -7,3 +7,8 @@
  (name bash_editor)
  (libraries editor bttfrp)
  (modules bash_editor))
+
+(library
+ (name sim)
+ (libraries bttfrp)
+ (modules sim))

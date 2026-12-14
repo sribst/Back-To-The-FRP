@@ -38,7 +38,9 @@ Bttfrp.observe ~produce:false doubled (Bttfrp.Time.of_int 0);;
 See [`example/editor.ml`](example/editor.ml) for a complete model of a text
 editor (cursor moves, insert, delete) written with `fix` + `previous` + `map2`,
 and [`example/bash_editor.ml`](example/bash_editor.ml) for an interactive
-front-end.
+front-end. [`example/sim.ml`](example/sim.ml) is a small deterministic
+simulator (single-lane intersection with a traffic light): a run is a pure
+function of the arrival schedule, and any past tick can be observed afterwards.
 
 ## Build and test
 
